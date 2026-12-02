@@ -148,8 +148,11 @@ def write_pmtiles(
     quality: int = 50,
     metadata: dict | None = None,
     lossless: bool = True,
+    res: float = 0.1,
 ) -> dict:
-    """Render every non-empty tile and write one PMTiles archive. Returns stats."""
+    """Render every non-empty tile and write one PMTiles archive. Returns stats.
+
+    ``res`` is the grid's cell size in degrees (0.1 for ERA5-Land, 0.25 for the forecast)."""
     from pmtiles.tile import Compression, TileType, zxy_to_tileid
     from pmtiles.writer import Writer
 
@@ -158,7 +161,7 @@ def write_pmtiles(
         n = 2**z
         for y in range(n):
             for x in range(n):
-                img = render_tile(grid, z, x, y)
+                img = render_tile(grid, z, x, y, res)
                 if img is not None:
                     tiles.append((zxy_to_tileid(z, x, y), encode_webp(img, quality, lossless)))
     tiles.sort(key=lambda t: t[0])
