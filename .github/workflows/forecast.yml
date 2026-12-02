@@ -1,0 +1,103 @@
+name: forecast
+
+# Christmas forecast layer (contract v1.7): builds only web data's forecast/ folder from the
+# newest ECMWF open-data ensemble run (no ERA5-Land, no CDS credentials), publishes it as
+# whitexmas-forecast.tar.gz on the release forecast-<year>, and redeploys the site when the
+# run changed. pages.yml merges the newest forecast asset into every deploy.
+# See docs/methodology.md ("Christmas forecast").
+
+on:
+  schedule:
+    # ECMWF's 00 and 12 UTC ensemble runs are complete online about 8-9 hours later.
+    - cron: '30 9,21 * 12 *'
+  workflow_dispatch:
+    inputs:
+      force:
+        description: 'Publish and redeploy even if the run has not changed'
+        type: boolean
+        default: false
+
+permissions:
+  contents: write # the forecast-<year> release
+  actions: write # start pages.yml
+
+concurrency:
+  group: forecast
+  cancel-in-progress: false
+
+jobs:
+  forecast:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: In season?
+        id: season
+        run: |
+          # 1-26 December; after that the forecast stays as last published until the year ends
+          day=$(date -u +%-d)
+          year=$(date -u +%Y)
+          echo "year=$year" >> "$GITHUB_OUTPUT"
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] || [ "$day" -le 26 ]; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "Out of season (day $day of December): nothing to do."
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/checkout@v4
+        if: steps.season.outputs.run == 'true'
+
+      - uses: astral-sh/setup-uv@v6
+        if: steps.season.outputs.run == 'true'
+        with:
+          enable-cache: true
+
+      - name: Install
+        if: steps.season.outputs.run == 'true'
+        run: uv sync --locked
+
+      - name: Build the forecast layer
+        if: steps.season.outputs.run == 'true'
+        run: uv run whitexmas forecast --web-out "$RUNNER_TEMP/web"
+
+      - name: Publish if the run changed
+        id: publish
+        if: steps.season.outputs.run == 'true'
+        env:
+          TAG: forecast-${{ steps.season.outputs.year }}
+          FORCE: ${{ inputs.force || false }}
+        run: |
+          set -euo pipefail
+          new="$RUNNER_TEMP/web/forecast/forecast.json"
+          key() { jq -r '[.status, .run.time, (.layers | length)] | join(" ")' "$1"; }
+          echo "this build: $(key "$new")"
+          old_key=""
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            mkdir -p "$RUNNER_TEMP/old"
+            if gh release download "$TAG" --repo "$GITHUB_REPOSITORY" \
+                 --pattern whitexmas-forecast.tar.gz --dir "$RUNNER_TEMP/old" 2>/dev/null; then
+              tar -xzf "$RUNNER_TEMP/old/whitexmas-forecast.tar.gz" -C "$RUNNER_TEMP/old"
+              old_key=$(key "$RUNNER_TEMP/old/forecast/forecast.json")
+              echo "published:  $old_key"
+            fi
+          else
+            gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --latest=false \
+              --title "Christmas forecast ${{ steps.season.outputs.year }}" \
+              --notes "Daily Christmas forecast layer (web data forecast/, contract v1.7), built by the forecast workflow from ECMWF open data (CC BY 4.0). Replaced with every new ensemble run."
+          fi
+          if [ "$old_key" = "$(key "$new")" ] && [ "$FORCE" != "true" ]; then
+            echo "Same run as published: no redeploy."
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          tar -czf "$RUNNER_TEMP/whitexmas-forecast.tar.gz" -C "$RUNNER_TEMP/web" forecast
+          du -h "$RUNNER_TEMP/whitexmas-forecast.tar.gz"
+          gh release upload "$TAG" "$RUNNER_TEMP/whitexmas-forecast.tar.gz" \
+            --repo "$GITHUB_REPOSITORY" --clobber
+          echo "changed=true" >> "$GITHUB_OUTPUT"
+
+      - name: Redeploy the site
+        if: steps.publish.outputs.changed == 'true' && vars.PAGES_ENABLED == 'true'
+        run: gh workflow run pages.yml --repo "$GITHUB_REPOSITORY" --ref main

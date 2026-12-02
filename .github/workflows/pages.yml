@@ -145,6 +145,30 @@ jobs:
           du -sh build/data
           find build/data -type f -size +90M -exec echo "::warning::file over 90 MB: {}" \;
 
+      # The Christmas forecast (contract v1.7) is optional and refreshed by forecast.yml as an
+      # asset of the release forecast-<year>. Without one the site has no Forecast tab.
+      - name: Add the Christmas forecast
+        if: steps.data.outputs.version != ''
+        run: |
+          set -euo pipefail
+          tag="forecast-$(date -u +%Y)"
+          dl="$RUNNER_TEMP/forecast"; mkdir -p "$dl"
+          if gh release download "$tag" --repo "$GITHUB_REPOSITORY" \
+               --pattern whitexmas-forecast.tar.gz --dir "$dl" 2>/dev/null; then
+            rm -rf build/data/forecast
+            # a broken forecast must not block the deploy: drop it and carry on
+            if tar -xzf "$dl/whitexmas-forecast.tar.gz" -C build/data &&
+               jq -r '"Forecast: \(.status), run \(.run.time), \(.layers | length) layers"' \
+                 build/data/forecast/forecast.json; then
+              :
+            else
+              echo "::warning::The forecast archive of $tag is unreadable; deploying without it."
+              rm -rf build/data/forecast
+            fi
+          else
+            echo "No forecast for $tag: the site shows no Forecast tab."
+          fi
+
       - name: Check data is present
         if: steps.data.outputs.version == ''
         env:

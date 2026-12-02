@@ -143,7 +143,7 @@ describe('DataSource forecast (contract v1.7)', () => {
 		const { fetchFn } = server({
 			'/d/manifest.json': manifest,
 			'/d/forecast/forecast.json': forecastDoc,
-			'/d/forecast/grid.bin.gz': grid,
+			'/d/forecast/grid.bin.gz?v=2026-12-12T00%3A00%3A00Z': grid,
 			...points
 		});
 		const ds = await DataSource.open('/d', fetchFn);

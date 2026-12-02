@@ -24,6 +24,7 @@ npm run dev        # http://localhost:$PANE_PORT (or 5173), using the fixtures
 | `fixtures/data/` (git-ignored) | `npm run dev`, tests         | `npm run fixtures`; the dev server serves it at `<base>/__fixtures/data/`                           |
 | `static/data/` (git-ignored)   | a local build with real data | `whitexmas export --web-out web/static/data` (pipeline); adapter-static copies it into `build/data` |
 | `build/data/` on GitHub Pages  | production                   | `pages.yml` unpacks the release bundle `whitexmas-web-data-<version>.tar.gz` there                  |
+| `build/data/forecast/`         | production, Forecast tab     | `pages.yml` unpacks the newest `whitexmas-forecast.tar.gz` (release `forecast-<year>`) there        |
 
 The app fetches data from `PUBLIC_DATA_BASE`. It defaults to `<base>/data` in a build and to the
 fixtures in `vite dev`. To develop against real pipeline output, fill `static/data/` (from
@@ -39,6 +40,28 @@ glacier, over 17 point tiles in central Europe and around the Great Lakes, 56 re
 "calibrated" 5 cm default and the raw 1 cm view, with a made-up calibration), and projections. When the
 `data_version` contains `fixture`, the site shows a "fixture data" banner.
 `node scripts/make-fixture-data.mjs --no-projections` writes a dataset without projections.
+The fixtures include a fake Christmas forecast (`forecast/`); `--forecast pending` writes the state
+before Christmas is within forecast range, `--forecast none` leaves it out.
+
+### Christmas forecast (contract v1.7, additive, optional)
+
+`forecast/forecast.json` (format `wx-forecast-v1`) is written by `whitexmas forecast` and
+refreshed twice a day in December by `.github/workflows/forecast.yml`, which publishes it as the
+asset `whitexmas-forecast.tar.gz` of the release `forecast-<year>`; `pages.yml` unpacks the
+newest one into `build/data/forecast/` on every deploy. The manifest is unchanged. Fields:
+
+- `status`: `ok`, or `pending` before Christmas is in range (then no `layers`, `snowfall` or
+  `grid`); `available_from`: rule id (or `snowfall`) to the date it comes into range;
+- `run`: `time`, `reaches` (last valid time), `members`; `normal_window`: the window to compare
+  with (`1996_2025`);
+- `layers`: like manifest layers, `kind: "forecast"`, with `definition` and `threshold`,
+  `colormap: "probability"` (share of members in %); `snowfall`: `{rule, amount_mm_we, layer}`
+  (the layer's `threshold` is `null`);
+- `grid`: member counts per cell as gzipped `uint8[band][ny][nx]` on the 0.25° grid
+  (`lat0` 90 to the south, `lon0` -180 to the east), `255` = sea, bands as listed in `bands`.
+
+The site loads it next to the manifest; when the file is missing or unreadable there is no
+Forecast tab and nothing else changes.
 
 ## Scripts
 

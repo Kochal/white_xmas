@@ -43,6 +43,7 @@ Or step by step:
 | `whitexmas indicators` | probability and valid years per definition and window, change between the normals, trend + Mann-Kendall p, glacier flag, for every threshold | `interim/indicators.zarr` (default), `interim/indicators__raw.zarr` |
 | `whitexmas export --web-out web/static/data` | web data per the web data contract (manifest, PMTiles, point tiles, places, regions), COGs, the data bundle | `web/static/data/`, `products/cog/`, `products/whitexmas-web-data-<version>.tar.gz` |
 | `whitexmas stations` | checks the snow thresholds against 46 GHCN-Daily weather stations | `products/sanity/snow_variable_check.html` |
+| `whitexmas forecast --web-out web/static/data` | Christmas forecast layer from the newest ECMWF open-data ensemble run (no CDS account needed; refreshed twice a day in December by `.github/workflows/forecast.yml`) | `web/static/data/forecast/` (contract v1.7) |
 | `whitexmas sanity --legacy-tif <tif>` | city values for every threshold, the station-check summary and a comparison with the legacy map | `products/sanity/` |
 
 `WHITEXMAS_DATA` defaults to `white_xmas_data` next to the repository. Every step is idempotent:
@@ -68,5 +69,7 @@ uv run pytest
   information or data it contains.
   Muñoz Sabater, J. (2019, updated): ERA5-Land hourly data from 1950 to present. Copernicus Climate
   Change Service (C3S) Climate Data Store (CDS). DOI: 10.24381/cds.e2161bac
+- Forecast: [ECMWF open data](https://www.ecmwf.int/en/forecasts/datasets/open-data), IFS ensemble
+  (CC BY 4.0).
 - Place names: [GeoNames](https://www.geonames.org/) (CC BY 4.0).
 - Country boundaries: [Natural Earth](https://www.naturalearthdata.com/) (public domain).
