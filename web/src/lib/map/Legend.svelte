@@ -135,7 +135,7 @@
 					of change
 				</li>
 			{/if}
-			{#if glaciers}
+			{#if glaciers && !snowfall && layer.definition !== 'snowfall'}
 				<li><span class="swatch glacier"></span> Glacier: snow every year, not coloured</li>
 			{/if}
 			<li><span class="swatch none"></span> No colour: ocean or no data</li>

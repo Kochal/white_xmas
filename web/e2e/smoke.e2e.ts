@@ -228,6 +228,17 @@ test('forecast: the Forecast tab shows member counts next to the usual odds', as
 	await expect(page).toHaveURL(/layer=forecast_normal/);
 });
 
+test('forecast: glaciers are greyed out on snow-depth maps, not on snow falling', async ({
+	page
+}) => {
+	test.skip(REAL, 'fixture forecast');
+	await page.goto('/?layer=forecast&period=depth');
+	await expect(page.getByLabel('Legend')).toContainText('Glacier');
+	await page.goto('/?layer=forecast&period=snowfall');
+	await expect(page.getByLabel('Legend')).toContainText('snowfall');
+	await expect(page.getByLabel('Legend')).not.toContainText('Glacier');
+});
+
 test('forecast: before Christmas is in range it says when, with no numbers', async ({ page }) => {
 	test.skip(REAL, 'fixture forecast');
 	await page.route('**/forecast/forecast.json', (route) =>
