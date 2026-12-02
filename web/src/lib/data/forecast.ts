@@ -228,7 +228,7 @@ const DAY_MS = 86_400_000;
  * How much to trust the forecast, from how far ahead the run looks: "12–14 days ahead, …",
  * or, from the frozen Christmas Eve run on, "Final forecast (run 24 Dec, 00 UTC) …".
  */
-export function leadNote(f: Forecast, now: Date = new Date()): string {
+export function leadNote(f: Forecast, rule = 'any_day', now: Date = new Date()): string {
 	const run = Date.parse(f.run.time);
 	const first = Date.parse(`${f.days[0]}T00:00:00Z`);
 	const last = Date.parse(`${f.days[f.days.length - 1]}T00:00:00Z`);
@@ -239,8 +239,16 @@ export function leadNote(f: Forecast, now: Date = new Date()): string {
 			? `Final forecast (${runName}); Christmas is over.`
 			: `Final forecast (${runName}), made on Christmas Eve.`;
 	}
-	const a = Math.floor((first - run) / DAY_MS);
-	const b = Math.floor((last - run) / DAY_MS);
+	// the rule's own days, each counted to the last hour it needs: 18 UTC for the daily-mean
+	// depth (00, 06, 12, 18 UTC), 00 UTC of the next day for the day's snowfall total
+	const days =
+		rule === 'christmas_day'
+			? [f.days.find((d) => d.endsWith('-12-25')) ?? f.days[Math.min(1, f.days.length - 1)]]
+			: f.days;
+	const end = rule === 'snowfall' ? DAY_MS : 18 * 3_600_000;
+	const lead = (d: string) => Math.floor((Date.parse(`${d}T00:00:00Z`) + end - run) / DAY_MS);
+	const a = lead(days[0]);
+	const b = lead(days[days.length - 1]);
 	const ahead = a === b ? `${a} days ahead` : `${a}–${b} days ahead`;
 	if (a >= 10) return `${ahead}, a forecast is only a little better than the usual odds.`;
 	if (a >= 5) return `${ahead}, a forecast shifts the odds but can still change a lot.`;

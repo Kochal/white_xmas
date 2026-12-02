@@ -114,8 +114,8 @@
 		const n = forecast.run.members ?? 0;
 		const base = `${runLabel(forecast)}, ${n} ensemble runs.`;
 		return selection.period === 'snowfall'
-			? `${base} At least ${snowfallMm} mm water equivalent of snowfall (matched to about 1 cm of fresh snow at weather stations) on at least one of Dec 24–26, in UTC days: a different question from snow on the ground. ${leadNote(forecast)}`
-			: `${base} Model snow depth, not ERA5-Land. ${leadNote(forecast)}`;
+			? `${base} At least ${snowfallMm} mm water equivalent of snowfall (matched to about 1 cm of fresh snow at weather stations) on at least one of Dec 24–26, in UTC days: a different question from snow on the ground. ${leadNote(forecast, fcRule)}`
+			: `${base} Model snow depth, not ERA5-Land. ${leadNote(forecast, fcRule)}`;
 	});
 	const levelNote = $derived(
 		manifest && isFuture(selection.kind) ? warmingLevelNote(manifest, selection.period) : ''
