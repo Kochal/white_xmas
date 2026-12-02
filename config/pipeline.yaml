@@ -108,6 +108,22 @@ export:
   # Fallback when over budget: decades only for the default definition.
   decades_for_all_definitions: true
 
+# Christmas forecast layer (`whitexmas forecast`, contract v1.7): share of ECMWF ENS members
+# (open data, 0.25 degree, 15 days) whose daily-mean snow depth reaches each threshold on the
+# days above. Depth = snow water equivalent (sd) x 1000 / snow density (rsn), the daily mean is
+# the mean of the 6-hourly instants below. The season is the build year unless set here.
+forecast:
+  instants_utc: [0, 6, 12, 18]
+  max_step: 360            # hours; ENS 00/12 UTC runs reach 15 days
+  normal_window: "1996_2025"
+  land_fraction: 0.5       # ENS land-sea mask; cells below are sea (no data)
+  tile_maxzoom: 5          # 0.25 degree cells are ~4 px at zoom 5
+  # "Snow falling" rule (D-2): ENS snowfall (sf, m water equivalent) of at least this much on at
+  # least one of the days, 00-24 UTC. 1 mm water equivalent is about 1 cm of fresh snow.
+  snowfall_mm_we: 1.0
+  # model snow of at least this much water (m) marks an ice sheet or glacier: greyed out
+  glacier_sd_m_we: 5.0
+
 # Station check (`whitexmas stations`): GHCN-Daily snow depth (SNWD) on 25 December against the
 # cube cell of each station (contract rounding), to calibrate threshold_cm. Northern Hemisphere
 # only: 25 December is midsummer in the south.

@@ -2,8 +2,7 @@
  * Shareable URL state in the query string:
  * `?def=<definition>&th=<threshold>&layer=<kind>&period=<period>&map=<zoom>/<lat>/<lon>&at=<lat>,<lon>&place=<name>`
  */
-import type { LayerKind } from '#lib/data/manifest.ts';
-import type { Selection } from '#lib/map/layers.ts';
+import type { Selection, TabKind } from '#lib/map/layers.ts';
 
 export interface MapView {
 	zoom: number;
@@ -18,7 +17,15 @@ export interface UrlState {
 	place?: string;
 }
 
-const KINDS: LayerKind[] = ['probability', 'change', 'trend', 'projection', 'projection_change'];
+const KINDS: TabKind[] = [
+	'probability',
+	'change',
+	'trend',
+	'projection',
+	'projection_change',
+	'forecast',
+	'forecast_normal'
+];
 
 const finite = (s: string | undefined) => {
 	const n = Number(s);
@@ -29,7 +36,7 @@ export function parseUrlState(params: URLSearchParams): UrlState {
 	const state: UrlState = { selection: {} };
 	const def = params.get('def');
 	if (def) state.selection.definition = def;
-	const kind = params.get('layer') as LayerKind | null;
+	const kind = params.get('layer') as TabKind | null;
 	if (kind && KINDS.includes(kind)) state.selection.kind = kind;
 	const period = params.get('period');
 	if (period) state.selection.period = period;

@@ -1,6 +1,8 @@
 # data never goes into git
 data/
 web/static/data/
+# ...but the site's data-loading source code is code
+!web/src/lib/data/
 *.zarr/
 *.nc
 *.grib

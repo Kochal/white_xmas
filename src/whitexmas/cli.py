@@ -132,6 +132,40 @@ def export(
 
 
 @app.command()
+def forecast(
+    config: ConfigOpt = None,
+    web_out: Annotated[Path, typer.Option(help="Web data output folder")] = Path("web/static/data"),
+    run: Annotated[
+        str | None, typer.Option(help="ENS run as YYYYMMDDHH (default: newest complete 00/12 UTC)")
+    ] = None,
+    days: Annotated[
+        str | None,
+        typer.Option(help="Comma-separated dates instead of 24-26 Dec (to test on any run)"),
+    ] = None,
+    sources: Annotated[str, typer.Option(help="Mirrors to try in order")] = "aws,google,ecmwf",
+    verbose: bool = False,
+) -> None:
+    """Christmas forecast layer from ECMWF open data (ENS): web_out/forecast/. No CDS needed."""
+    from datetime import UTC, datetime
+
+    from .forecast.build import build_forecast
+    from .forecast.opendata import OpenData
+
+    cfg, _ = _setup(config, verbose)
+    src = OpenData(sources.split(","))
+    if run:
+        pinned = datetime.strptime(run, "%Y%m%d%H").replace(tzinfo=UTC)
+        src.latest_run = lambda now, last_step=360: pinned  # type: ignore[method-assign]
+    if days:
+        cfg.raw.setdefault("forecast", {})["days"] = days.split(",")
+    doc = build_forecast(cfg, src, web_out)
+    typer.echo(
+        f"forecast {doc['status']}: run {doc['run']['time']}, {len(doc['layers'])} layers"
+        + (f", pending {doc['available_from']}" if doc["available_from"] else "")
+    )
+
+
+@app.command()
 def sanity(
     config: ConfigOpt = None,
     legacy_tif: Annotated[

@@ -3,6 +3,8 @@
  * The site only shows what the manifest lists; anything else is never assumed.
  */
 
+import type { Forecast, ForecastLayer } from './forecast';
+
 export const SCHEMA_VERSION = 1;
 
 export type DefinitionId = 'christmas_day' | 'all_three_days' | 'any_day' | (string & {});
@@ -62,8 +64,15 @@ export interface ProjectionChangeLayer extends LayerBase {
 	hatch_disagreement?: boolean;
 }
 
+export type { ForecastLayer };
+
 export type Layer =
-	ProbabilityLayer | ChangeLayer | TrendLayer | ProjectionLayer | ProjectionChangeLayer;
+	| ProbabilityLayer
+	| ChangeLayer
+	| TrendLayer
+	| ProjectionLayer
+	| ProjectionChangeLayer
+	| ForecastLayer;
 export type LayerKind = Layer['kind'];
 const LAYER_KINDS: readonly LayerKind[] = [
 	'probability',
@@ -130,6 +139,8 @@ export interface Manifest {
 	projections: Projections;
 	places: string;
 	regions: string;
+	/** The Christmas forecast (contract v1.7, forecast/forecast.json), when published. */
+	forecast?: Forecast | null;
 }
 
 export class ManifestError extends Error {
@@ -199,6 +210,12 @@ export function parseManifest(raw: unknown): Manifest {
 		places: typeof raw.places === 'string' ? raw.places : 'places.json',
 		regions: typeof raw.regions === 'string' ? raw.regions : 'regions.json'
 	};
+}
+
+/** The manifest with the forecast's layers added (kind 'forecast'); unchanged without one. */
+export function withForecast(m: Manifest, f: Forecast | null): Manifest {
+	if (!f) return { ...m, forecast: null };
+	return { ...m, forecast: f, layers: [...m.layers, ...f.layers] };
 }
 
 export async function loadManifest(

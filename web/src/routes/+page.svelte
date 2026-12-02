@@ -2,7 +2,8 @@
 	import { onMount, tick } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { DATA_BASE } from '#lib/config.ts';
-	import type { Layer, LayerKind, Manifest } from '#lib/data/manifest.ts';
+	import type { Layer, Manifest } from '#lib/data/manifest.ts';
+	import { dayLabel, leadNote, runLabel } from '#lib/data/forecast.ts';
 	import type { Place } from '#lib/data/places.ts';
 	import type { CellLookup, DataSource } from '#lib/data/source.ts';
 	import { getDataSource } from '#lib/data/client.ts';
@@ -15,14 +16,17 @@
 		FUTURE_MODE_LABELS,
 		KIND_LABELS,
 		availableKinds,
+		forecastModes,
 		futureModes,
+		isForecast,
 		isFuture,
 		normalizeSelection,
 		warmingLevelNote,
 		periodOptions,
 		resolveLayer,
 		thresholdHasLayers,
-		type Selection
+		type Selection,
+		type TabKind
 	} from '#lib/map/layers.ts';
 	import PlacePanel from '#lib/panel/PlacePanel.svelte';
 	import type { PlaceLabel } from '#lib/panel/types.ts';
@@ -32,6 +36,8 @@
 	const DEFAULT_VIEW: View = { zoom: 3, lat: 48, lon: 10 };
 	const ERA5_ATTRIBUTION =
 		'<a href="https://cds.climate.copernicus.eu/datasets/derived-era5-land-daily-statistics" target="_blank" rel="noopener">ERA5-Land</a> (Copernicus)';
+	const ECMWF_ATTRIBUTION =
+		'Forecast: <a href="https://www.ecmwf.int/en/forecasts/datasets/open-data" target="_blank" rel="noopener">ECMWF open data</a> (CC BY 4.0)';
 
 	let ds = $state.raw<DataSource | null>(null);
 	let manifest = $state.raw<Manifest | null>(null);
@@ -54,7 +60,7 @@
 	let mapView = $state<ReturnType<typeof MapView> | null>(null);
 
 	const layer = $derived<Layer | null>(manifest ? resolveLayer(manifest, selection) : null);
-	const kinds = $derived<LayerKind[]>(
+	const kinds = $derived<TabKind[]>(
 		manifest ? availableKinds(manifest, selection.definition, selection.threshold) : []
 	);
 	const modes = $derived(
@@ -65,6 +71,7 @@
 	const rawUnavailable = $derived(
 		!!manifest &&
 			!!rawThreshold &&
+			!isForecast(selection.kind) &&
 			!thresholdHasLayers(manifest, rawThreshold.id, selection.definition)
 	);
 	const rawDefinitions = $derived(
@@ -81,7 +88,35 @@
 			!threshold.default &&
 			futureModes(manifest, selection.definition).length > 0
 	);
-	const tabOf = (k: LayerKind): LayerKind => (isFuture(k) ? 'projection' : k);
+	const tabOf = (k: TabKind): TabKind =>
+		isFuture(k) ? 'projection' : isForecast(k) ? 'forecast' : k;
+	const forecast = $derived(manifest?.forecast ?? null);
+	const fcModes = $derived(
+		manifest
+			? forecastModes(manifest, selection.period, selection.definition, selection.threshold)
+			: []
+	);
+	const fcNormalLabel = $derived(
+		manifest?.windows.find((w) => w.id === forecast?.normal_window)?.label ?? 'normal'
+	);
+	/** The rule of the forecast view: the definition for snow on the ground, any day for snowfall. */
+	const fcRule = $derived(selection.period === 'snowfall' ? 'snowfall' : selection.definition);
+	/** "Forecast for Dec 25 from 11 Dec …" while the selected rule is not in range yet. */
+	const fcPending = $derived.by(() => {
+		if (!forecast || selection.kind !== 'forecast') return '';
+		const from = forecast.available_from[fcRule];
+		if (!from) return '';
+		const what = selection.period === 'snowfall' ? 'snow falling on Dec 24–26' : definition?.short;
+		return `The forecast for ${what} comes on ${dayLabel(from)}, when Christmas is within the ECMWF ensemble's 15-day range.`;
+	});
+	const fcNote = $derived.by(() => {
+		if (!forecast || selection.kind !== 'forecast' || fcPending) return '';
+		const n = forecast.run.members ?? 0;
+		const base = `${runLabel(forecast)}, ${n} ensemble runs.`;
+		return selection.period === 'snowfall'
+			? `${base} At least ${forecast.snowfall?.amount_mm_we ?? 1} mm water equivalent (about 1 cm of fresh snow) on at least one of Dec 24–26, in UTC days: a different question from snow on the ground. ${leadNote(forecast)}`
+			: `${base} Model snow depth, not ERA5-Land. ${leadNote(forecast)}`;
+	});
 	const levelNote = $derived(
 		manifest && isFuture(selection.kind) ? warmingLevelNote(manifest, selection.period) : ''
 	);
@@ -95,7 +130,14 @@
 	);
 	const definition = $derived(manifest?.definitions.find((d) => d.id === selection.definition));
 	const legendTitle = $derived.by(() => {
+		if (selection.kind === 'forecast' && forecast && !layer)
+			return `Christmas ${forecast.season} forecast`;
 		if (!layer || !definition) return definition?.label ?? '';
+		if (selection.kind === 'forecast_normal') return `Usual chance, ${fcNormalLabel}`;
+		if (layer.kind === 'forecast')
+			return selection.period === 'snowfall'
+				? `Snow falling, Christmas ${forecast?.season ?? ''}`
+				: `Christmas ${forecast?.season ?? ''} forecast`;
 		return {
 			probability: 'Chance of a white Christmas',
 			change: 'Change in chance',
@@ -106,7 +148,13 @@
 	});
 	const legendSubtitle = $derived.by(() => {
 		if (!definition) return '';
-		const period = periods.find((p) => p.value === selection.period)?.label ?? '';
+		if (isForecast(selection.kind) && selection.period === 'snowfall')
+			return 'Dec 24–26 (UTC days) · ≥ 1 mm water equivalent';
+		const period = isForecast(selection.kind)
+			? selection.kind === 'forecast' && forecast
+				? runLabel(forecast)
+				: fcNormalLabel
+			: (periods.find((p) => p.value === selection.period)?.label ?? '');
 		const th =
 			manifest && manifest.thresholds.length > 1 && threshold
 				? `${threshold.default ? 'calibrated' : 'raw'}, ≥ ${threshold.cm} cm`
@@ -285,7 +333,7 @@
 			{layer}
 			{view}
 			selected={at}
-			attribution={ERA5_ATTRIBUTION}
+			attribution={forecast ? `${ERA5_ATTRIBUTION} · ${ECMWF_ATTRIBUTION}` : ERA5_ATTRIBUTION}
 			onselect={(lon, lat) => select(lon, lat, null)}
 			onviewchange={(v) => (view = v)}
 		/>
@@ -326,7 +374,9 @@
 						<fieldset class="kinds thresholds">
 							<legend class="visually-hidden">Snow depth threshold</legend>
 							{#each manifest.thresholds as t (t.id)}
-								{@const usable = thresholdHasLayers(manifest, t.id, selection.definition)}
+								{@const usable =
+									isForecast(selection.kind) ||
+									thresholdHasLayers(manifest, t.id, selection.definition)}
 								<label
 									class:checked={selection.threshold === t.id}
 									class:disabled={!usable}
@@ -367,7 +417,11 @@
 										setSelection({
 											kind: k,
 											// keep the warming level when switching between Future views
-											period: isFuture(selection.kind) && isFuture(k) ? selection.period : ''
+											period:
+												(isFuture(selection.kind) && isFuture(k)) ||
+												(isForecast(selection.kind) && isForecast(k))
+													? selection.period
+													: ''
 										});
 										syncRadios(e.currentTarget, (v) => v === tabOf(selection.kind));
 									}}
@@ -401,11 +455,32 @@
 							{/each}
 						</fieldset>
 					{/if}
+					{#if isForecast(selection.kind) && fcModes.length > 1}
+						<fieldset class="kinds modes" data-testid="forecast-modes">
+							<legend class="visually-hidden">Forecast view</legend>
+							{#each fcModes as k (k)}
+								<label class:checked={selection.kind === k}>
+									<input
+										type="radio"
+										name="forecast-mode"
+										value={k}
+										checked={selection.kind === k}
+										onchange={(e) => {
+											setSelection({ kind: k, period: selection.period });
+											syncRadios(e.currentTarget, (v) => v === selection.kind);
+										}}
+									/>
+									{k === 'forecast' ? `${forecast?.season} forecast` : `Normal ${fcNormalLabel}`}
+								</label>
+							{/each}
+						</fieldset>
+					{/if}
 					<div class="selects">
 						<label>
 							<span>Definition</span>
 							<select
 								value={selection.definition}
+								disabled={isForecast(selection.kind) && selection.period === 'snowfall'}
 								onchange={(e) => setSelection({ definition: e.currentTarget.value })}
 							>
 								{#each manifest.definitions as d (d.id)}
@@ -414,7 +489,13 @@
 							</select>
 						</label>
 						<label>
-							<span>{isFuture(selection.kind) ? 'Warming' : 'Period'}</span>
+							<span>
+								{isFuture(selection.kind)
+									? 'Warming'
+									: isForecast(selection.kind)
+										? 'Show'
+										: 'Period'}
+							</span>
 							<select
 								value={selection.period}
 								disabled={periods.length === 0}
@@ -428,6 +509,11 @@
 							</select>
 						</label>
 					</div>
+					{#if fcPending}
+						<p class="level-note forecast-note" data-testid="forecast-pending">{fcPending}</p>
+					{:else if fcNote}
+						<p class="level-note" data-testid="forecast-note">{fcNote}</p>
+					{/if}
 					{#if levelNote}
 						<p class="level-note" data-testid="level-note">
 							<strong>{periods.find((p) => p.value === selection.period)?.label}</strong> global
@@ -452,6 +538,9 @@
 				{glaciers}
 				{baselineLabel}
 				{threshold}
+				members={forecast?.run.members ?? 0}
+				snowfall={selection.period === 'snowfall'}
+				pending={!!fcPending}
 			/>
 		</div>
 	{/if}
@@ -587,6 +676,9 @@
 	.kinds label.disabled {
 		opacity: 0.45;
 		cursor: not-allowed;
+	}
+	.forecast-note {
+		color: var(--text);
 	}
 	.level-note {
 		margin: 6px 2px 0;

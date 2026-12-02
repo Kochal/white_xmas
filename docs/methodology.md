@@ -148,6 +148,52 @@ The search list uses all places with at least 15,000 inhabitants from GeoNames. 
 value of the grid cell it lies in. A coastal place whose cell is classed as sea or lake uses the
 nearest land cell within two cells (about 20 km); places with no land cell that close are left out.
 
+## Christmas forecast
+
+From about 11 December the map has a **Forecast** tab for this year's Christmas. It comes from
+the ensemble forecast of the European Centre for Medium-Range Weather Forecasts (ECMWF IFS ENS,
+[open data](https://www.ecmwf.int/en/forecasts/datasets/open-data), CC BY 4.0): 50 runs of the
+same model from slightly different starting points, on a 0.25° grid (about 25 km), reaching 15
+days ahead. It is refreshed with every new run, twice a day.
+
+- **Snow on the ground.** For each run we compute the snow depth from the model's snow water
+  equivalent and snow density (depth = water equivalent × 1000 / density, the way ERA5-Land
+  derives its snow depth), average it over 00, 06, 12 and 18 UTC of each day, round down to whole
+  centimetres as for ERA5-Land, and apply the same rules and thresholds as the history. The map
+  and the place panel show how many of the 50 runs are white, for example "31 of 50 runs (62%)",
+  next to the 1996–2025 normal of the same rule.
+- **Snow falling.** A different question: how many runs have at least **1 mm water equivalent** of
+  snowfall (about 1 cm of fresh snow) on at least one of 24, 25 or 26 December (00–24 UTC), from
+  the model's snowfall field. Snow can fall and melt, or lie without new snow falling.
+- **When.** A rule appears once every hour it needs is within the forecast's 15 days: Christmas
+  Day with the run of 11 December 00 UTC, the three-day rules and snow falling with the run of
+  12 December 00 UTC (each online about 9 hours later). Until then the tab says when, and shows
+  no numbers. From Christmas Eve on, the forecast stays on the run of 24 December 00 UTC, the last
+  one that covers all three days; the site calls it the final forecast.
+- **Coasts and lakes.** The forecast model counts a 0.25° cell as sea when less than half of it is
+  land, which takes in places such as Tallinn, Edinburgh or Duluth. There the place panel uses the
+  nearest land cell of the forecast within two cells (about 50 km) and says so.
+- **Glaciers.** On ice sheets and glaciers the model keeps metres of snow water (it caps at 10 m),
+  so every run is white. As in the history maps, cells where the median run holds at least 5 m of
+  snow water are greyed out on the snow-depth maps.
+
+Read it with care:
+
+- **Model snow is not ERA5-Land.** The thresholds were calibrated against ERA5-Land at 0.1°, and
+  the forecast model's snow, at 0.25°, can be systematically deeper or shallower, especially in
+  mountains and along coasts. The forecast and the history of the same place can therefore
+  disagree even when the weather is ordinary. A spot check of the run of 2 December 2026 at six
+  cities matched an independent reading of the same ensemble (Open-Meteo) within one or two runs,
+  which checks the processing, not the model.
+- **Ten to fifteen days ahead, skill is modest.** At that range a forecast is only a little better
+  than the usual odds; it sharpens as Christmas gets closer, and the site says how many days ahead
+  the shown run looks. That is why the map shows the share of runs and the normal side by side,
+  not a yes or no.
+- **Snow falling counts UTC days**, like the history: in East Asia or on the Pacific coast of
+  North America a "25 December" is shifted by 8 or 9 hours from the local day.
+- **No forecast before about 11 December.** Longer-range forecasts (ECMWF's 46-day ensemble) are
+  not published as open data, so the site shows nothing rather than a guess.
+
 ## Limitations: read this before quoting a number
 
 - **A 9 km cell is not your garden.** The value describes the average over the whole cell. Your
@@ -189,6 +235,7 @@ nearest land cell within two cells (about 20 km); places with no land cell that 
   *The Cryosphere* 20, 2295–2315, DOI: 10.5194/tc-20-2295-2026.
 - Weather stations: Menne, M. J. et al., Global Historical Climatology Network – Daily
   (GHCN-Daily), NOAA National Centers for Environmental Information.
+- Forecast: ECMWF open data, IFS ensemble (ENS), CC BY 4.0. Source: www.ecmwf.int.
 - Places: GeoNames (CC BY 4.0). Borders: Natural Earth (public domain).
 
 To cite this dataset: *White Christmas: probability of snow at Christmas from ERA5-Land, 1950–2025,

@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // Writes a small, valid, obviously FAKE dataset in the web data contract format
 // (manifest.json, tiles/*.pmtiles, points/, proj/, places.json, regions.json)
-// to web/fixtures/data/. Usage: node scripts/make-fixture-data.mjs [--no-projections] [--out DIR]
+// to web/fixtures/data/, plus a fake Christmas forecast (forecast/, contract v1.7).
+// Usage: node scripts/make-fixture-data.mjs [--no-projections] [--forecast ok|pending|none] [--out DIR]
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { gzipSync } from 'node:zlib';
@@ -14,11 +15,15 @@ import {
 	fakeDepth,
 	isFakeGlacier
 } from './lib/fake-climate.mjs';
+import { writeFakeForecast } from './lib/fake-forecast.mjs';
 import { encodePng } from './lib/png.mjs';
 import { TileType, writePmtiles } from './lib/pmtiles-writer.mjs';
 
 const args = process.argv.slice(2);
 const withProjections = !args.includes('--no-projections');
+const fcIdx = args.indexOf('--forecast');
+const FORECAST = fcIdx >= 0 ? args[fcIdx + 1] : 'ok';
+if (!['ok', 'pending', 'none'].includes(FORECAST)) throw new Error(`--forecast ${FORECAST}?`);
 const outIdx = args.indexOf('--out');
 const OUT = path.resolve(
 	outIdx >= 0 ? args[outIdx + 1] : path.join(import.meta.dirname, '..', 'fixtures', 'data')
@@ -287,7 +292,7 @@ function renderTile(z, x, y, grid, cmap) {
 	return any ? encodePng(size, size, rgba) : null;
 }
 
-function writeLayer(id, grid, cmapName) {
+function writeLayer(id, grid, cmapName, dir = 'tiles') {
 	const cmap = colormaps[cmapName];
 	const tiles = [];
 	for (let z = 0; z <= 6; z++) {
@@ -309,9 +314,11 @@ function writeLayer(id, grid, cmapName) {
 		bounds: [-90, 40, 20, 60],
 		metadata: { name: id, description: 'FIXTURE DATA — not real', colormap: cmapName }
 	});
-	writeFileSync(path.join(OUT, 'tiles', `${id}.pmtiles`), buf);
-	console.log(`  tiles/${id}.pmtiles  ${tiles.length} tiles, ${(buf.length / 1024).toFixed(0)} KB`);
-	return `tiles/${id}.pmtiles`;
+	writeFileSync(path.join(OUT, dir, `${id}.pmtiles`), buf);
+	console.log(
+		`  ${dir}/${id}.pmtiles  ${tiles.length} tiles, ${(buf.length / 1024).toFixed(0)} KB`
+	);
+	return `${dir}/${id}.pmtiles`;
 }
 
 // --- output
@@ -759,3 +766,32 @@ const manifest = {
 };
 writeFileSync(path.join(OUT, 'manifest.json'), JSON.stringify(manifest, null, '\t'));
 console.log(`  manifest.json  ${layers.length} layers, ${windows.length} windows`);
+
+// --- forecast (contract v1.7)
+if (FORECAST !== 'none') {
+	const cellAt = (lon, lat) => {
+		const i = Math.round((lon + 180) / RES);
+		const j = Math.round((90 - lat) / RES);
+		return { key: `${Math.floor(i / TC)}_${Math.floor(j / TC)}`, k: (j % TC) * TC + (i % TC) };
+	};
+	writeFakeForecast({
+		out: OUT,
+		mode: FORECAST,
+		thresholds: [
+			{ id: 'calibrated', cm: THRESHOLD, suffix: '' },
+			{ id: 'raw', cm: RAW_THRESHOLD, suffix: '__raw' }
+		],
+		grid: (fn) =>
+			buildGrid((key, k) => {
+				const [tx, ty] = key.split('_').map(Number);
+				const lon = cellLon(tx * TC + (k % TC));
+				const lat = cellLat(ty * TC + Math.floor(k / TC));
+				return { value: fn(lon, lat), insignificant: false };
+			}),
+		writeLayer,
+		isLand: (lon, lat) => {
+			const { key, k } = cellAt(lon, lat);
+			return TILE_KEYS.has(key) && !isOcean(key, k);
+		}
+	});
+}
