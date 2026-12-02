@@ -1,0 +1,182 @@
+/**
+ * The Christmas forecast (contract v1.7, optional): `forecast/forecast.json`, its PMTiles and
+ * the member-count grid `forecast/grid.bin.gz`. The pipeline refreshes them daily from the
+ * newest ECMWF ensemble run; the rest of the web data does not change. Without the file the
+ * site simply has no Forecast tab.
+ */
+import { maybeGunzip } from './points';
+
+export type ForecastVariable = 'depth' | 'snowfall';
+
+export interface ForecastLayer {
+	id: string;
+	kind: 'forecast';
+	/** depth: snow on the ground under a rule and threshold; snowfall: "snow falling" */
+	variable: ForecastVariable;
+	definition: string;
+	/** threshold id for depth layers; '' for the snowfall layer, which has its own amount */
+	threshold: string;
+	url: string;
+	colormap: string;
+	minzoom?: number;
+	maxzoom?: number;
+}
+
+export interface ForecastBand {
+	definition: string;
+	threshold: string | null;
+}
+
+export interface ForecastGridInfo {
+	url: string;
+	res: number;
+	nx: number;
+	ny: number;
+	lon0: number;
+	lat0: number;
+	nodata: number;
+	bands: ForecastBand[];
+}
+
+export interface Forecast {
+	status: 'ok' | 'pending';
+	season: number;
+	days: string[];
+	run: { model: string; time: string; reaches: string; members?: number };
+	normal_window: string;
+	/** definition id (or 'snowfall') → date it comes into range, for rules not covered yet */
+	available_from: Record<string, string>;
+	attribution: string;
+	/** depth layers, then the snowfall layer */
+	layers: ForecastLayer[];
+	snowfall?: { rule: string; amount_mm_we: number };
+	grid?: ForecastGridInfo;
+}
+
+const isObject = (v: unknown): v is Record<string, unknown> =>
+	typeof v === 'object' && v !== null && !Array.isArray(v);
+
+/** Appends the run as a version, so a browser never mixes files of two runs from its cache. */
+const versioned = (url: string, run: string) =>
+	`${url}${url.includes('?') ? '&' : '?'}v=${encodeURIComponent(run)}`;
+
+function layerOf(raw: unknown, variable: ForecastVariable, run: string): ForecastLayer | null {
+	if (!isObject(raw) || typeof raw.url !== 'string' || typeof raw.definition !== 'string')
+		return null;
+	return {
+		...(raw as unknown as ForecastLayer),
+		url: versioned(raw.url, run),
+		kind: 'forecast',
+		variable,
+		threshold: typeof raw.threshold === 'string' ? raw.threshold : ''
+	};
+}
+
+export function parseForecast(raw: unknown): Forecast | null {
+	if (!isObject(raw) || raw.format !== 'wx-forecast-v1' || !isObject(raw.run)) return null;
+	const status = raw.status === 'ok' ? 'ok' : 'pending';
+	const run = String(raw.run.time ?? '');
+	const layers = (Array.isArray(raw.layers) ? raw.layers : [])
+		.map((l) => layerOf(l, 'depth', run))
+		.filter((l): l is ForecastLayer => l !== null);
+	let snowfall: Forecast['snowfall'];
+	if (isObject(raw.snowfall)) {
+		const l = layerOf(raw.snowfall.layer, 'snowfall', run);
+		if (l) {
+			layers.push(l);
+			snowfall = {
+				rule: String(raw.snowfall.rule ?? 'any_day'),
+				amount_mm_we: Number(raw.snowfall.amount_mm_we ?? 1)
+			};
+		}
+	}
+	const g = raw.grid;
+	const grid =
+		isObject(g) && typeof g.url === 'string' && Array.isArray(g.bands)
+			? ({ ...g, url: versioned(g.url, run) } as unknown as ForecastGridInfo)
+			: undefined;
+	return {
+		status,
+		season: Number(raw.season),
+		days: Array.isArray(raw.days) ? (raw.days as string[]) : [],
+		run: raw.run as Forecast['run'],
+		normal_window: typeof raw.normal_window === 'string' ? raw.normal_window : '1996_2025',
+		available_from: isObject(raw.available_from)
+			? (raw.available_from as Record<string, string>)
+			: {},
+		attribution: typeof raw.attribution === 'string' ? raw.attribution : '',
+		layers: status === 'ok' ? layers : [],
+		snowfall: status === 'ok' ? snowfall : undefined,
+		grid: status === 'ok' ? grid : undefined
+	};
+}
+
+/** forecast.json, or null when it is absent or unreadable (the forecast is optional). */
+export async function loadForecast(
+	dataBase: string,
+	fetchFn: typeof fetch = fetch
+): Promise<Forecast | null> {
+	try {
+		const res = await fetchFn(`${dataBase}/forecast/forecast.json`, { cache: 'no-cache' });
+		if (!res.ok) return null;
+		return parseForecast(await res.json());
+	} catch {
+		return null;
+	}
+}
+
+export interface ForecastGrid {
+	info: ForecastGridInfo;
+	bytes: Uint8Array;
+}
+
+export function decodeForecastGrid(bytes: Uint8Array, info: ForecastGridInfo): ForecastGrid {
+	const n = info.bands.length * info.nx * info.ny;
+	if (bytes.length !== n) throw new Error(`forecast grid: ${bytes.length} bytes, expected ${n}`);
+	return { info, bytes };
+}
+
+export async function fetchForecastGrid(
+	dataBase: string,
+	info: ForecastGridInfo,
+	fetchFn: typeof fetch = fetch
+): Promise<ForecastGrid> {
+	const url = `${dataBase}/${info.url}`;
+	const res = await fetchFn(url, { cache: 'no-cache' });
+	if (!res.ok) throw new Error(`could not load ${url} (HTTP ${res.status})`);
+	return decodeForecastGrid(await maybeGunzip(new Uint8Array(await res.arrayBuffer())), info);
+}
+
+export interface ForecastCount extends ForecastBand {
+	/** members with snow, or null at sea */
+	count: number | null;
+}
+
+/** Member counts of every band at the grid cell nearest to a coordinate. */
+export function countsAt(g: ForecastGrid, lon: number, lat: number): ForecastCount[] {
+	const { nx, ny, res, lon0, lat0, nodata, bands } = g.info;
+	const j = Math.min(ny - 1, Math.max(0, Math.round((lat0 - lat) / res)));
+	const i = (((Math.round((lon - lon0) / res) % nx) + nx) % nx) | 0;
+	return bands.map((b, k) => {
+		const v = g.bytes[(k * ny + j) * nx + i];
+		return { ...b, count: v === nodata ? null : v };
+	});
+}
+
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+/** "11 Dec" for an ISO date. */
+export function dayLabel(iso: string): string {
+	const [, m, d] = iso.slice(0, 10).split('-').map(Number);
+	return `${d} ${MONTHS[m - 1] ?? ''}`.trim();
+}
+
+/** "ECMWF run 12 Dec, 00 UTC" */
+export function runLabel(f: Forecast): string {
+	return `ECMWF run ${dayLabel(f.run.time)}, ${f.run.time.slice(11, 13)} UTC`;
+}
+
+/** "31 of 50 runs (62%)" */
+export function forecastSummary(count: number, members: number): string {
+	return `${count} of ${members} runs (${Math.round((100 * count) / members)}%)`;
+}
