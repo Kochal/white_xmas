@@ -170,8 +170,21 @@ days ahead. It is refreshed with every new run, twice a day.
   those days, from ERA5-Land's hourly snowfall at 00 UTC of 25, 26 and 27 December (the daily
   totals of the 24th to the 26th; the daily-statistics product used for snow depth has no
   snowfall). ERA5-Land's snowfall is not measured: it is ERA5's modelled snowfall interpolated to
-  the 9 km grid, so it carries ERA5's errors in where and how much snow falls. A check against
-  stations is below.
+  the 9 km grid, so it carries ERA5's errors in where and how much snow falls.
+- **Snow falling, checked against stations.** We compared ERA5-Land with the new snow measured at
+  264 stations (211 in the US and Canada from GHCN-Daily, 53 in Germany from Deutscher
+  Wetterdienst), counting a station year as snowy when at least 1 cm of new snow was reported on
+  one of 24–26 December. ERA5-Land's ≥ 1 mm water equivalent happens more often: on average in
+  8 percentage points more years than the stations report (13 in Germany, 7 in North America;
+  correlation across stations 0.87). About 2 mm water equivalent matches the stations on average
+  (1.5 mm in North America, 2–3 mm in Germany). Models tend to produce light snowfall too often,
+  and an observer may not record a thin layer that has settled or melted by the morning reading.
+  So read "snow falling" as "at least a light snowfall in the model", not as a measured
+  centimetre. Stations were chosen from the station inventories (the longest record per 2° box in
+  North America, per 1° box in Germany) with the snow-depth check's rules for patchy records and
+  elevation; the full table is in `products/sanity/snowfall_station_check.html`
+  (`whitexmas stations-snowfall`). ECA&D's European station data could not be used: its licence
+  allows no redistribution of results.
 - **When.** A rule appears once every hour it needs is within the forecast's 15 days: Christmas
   Day with the run of 11 December 00 UTC, the three-day rules and snow falling with the run of
   12 December 00 UTC (each online about 9 hours later). Until then the tab says when, and shows
@@ -242,6 +255,9 @@ Read it with care:
   *The Cryosphere* 20, 2295–2315, DOI: 10.5194/tc-20-2295-2026.
 - Weather stations: Menne, M. J. et al., Global Historical Climatology Network – Daily
   (GHCN-Daily), NOAA National Centers for Environmental Information.
+- New snow in Germany (snowfall station check): based on data from Deutscher Wetterdienst
+  (DWD Climate Data Center, daily precipitation observations, CC BY 4.0).
+- ERA5-Land hourly snowfall: Muñoz Sabater (2019), as above (DOI: 10.24381/cds.e2161bac).
 - Forecast: ECMWF open data, IFS ensemble (ENS), CC BY 4.0. Source: www.ecmwf.int.
 - Places: GeoNames (CC BY 4.0). Borders: Natural Earth (public domain).
 

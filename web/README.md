@@ -63,6 +63,22 @@ newest one into `build/data/forecast/` on every deploy. The manifest is unchange
 The site loads it next to the manifest; when the file is missing or unreadable there is no
 Forecast tab and nothing else changes.
 
+### "Snow falling" normal (contract v1.8, additive, optional)
+
+When ERA5-Land snowfall has been downloaded, `whitexmas export` adds
+
+- a layer `probability__snowfall__<window>` (`kind: "probability"`, `definition: "snowfall"`,
+  `window` = the forecast's normal window, the default `threshold`): the share of years with at
+  least `amount_mm_we` of snowfall on one of Dec 24–26 (UTC days). `snowfall` is not one of the
+  manifest's `definitions`, so the Probability tab never offers it; the Forecast tab uses it as the
+  normal of "Snow falling";
+- a manifest block `snowfall`: `{rule, amount_mm_we, window, layer, grid}`, where `grid` is
+  `snowfall/normal_<window>.bin.gz` (format `wx-sfgrid-v1`): gzipped `uint8[ny][nx]` percent on the
+  0.1° cube grid (`lat0` 90, `lon0` -180, `nx` 3600, `ny` 1801), `255` = no data. The place panel
+  reads it at the place's cell ("Usually 37% (1996–2025, ERA5-Land)").
+
+Without the block the site works as before (no normal switch for snow falling).
+
 ## Scripts
 
 | Script                           | What it does                                                                                                               |
