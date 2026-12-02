@@ -97,3 +97,58 @@ describe('DataSource.lookup', () => {
 		expect(near.cell).toEqual({ i: 1918, j: 419 });
 	});
 });
+
+describe('DataSource forecast (contract v1.7)', () => {
+	const points = {
+		'/d/points/index.json': {
+			format: 'wx-points-v1',
+			tile_deg: 5,
+			years: [1950, 1951],
+			tiles: ['38_8']
+		},
+		'/d/points/38_8.bin.gz': pointTile({ [MUNICH_K]: [0, 3, 0, 0, 0, 0] })
+	};
+	const forecastDoc = {
+		format: 'wx-forecast-v1',
+		status: 'ok',
+		season: 2026,
+		days: ['2026-12-24', '2026-12-25', '2026-12-26'],
+		run: { model: 'ECMWF IFS ENS', time: '2026-12-12T00:00:00Z', reaches: '', members: 50 },
+		normal_window: '1996_2025',
+		available_from: {},
+		layers: [],
+		grid: {
+			url: 'forecast/grid.bin.gz',
+			res: 0.25,
+			nx: 1440,
+			ny: 721,
+			lon0: -180,
+			lat0: 90,
+			nodata: 255,
+			bands: [{ definition: 'christmas_day', threshold: 'default' }]
+		}
+	};
+
+	it('opens without a forecast when forecast.json is missing', async () => {
+		const { fetchFn } = server({ '/d/manifest.json': manifest, ...points });
+		const ds = await DataSource.open('/d', fetchFn);
+		expect(ds.manifest.forecast).toBeNull();
+		expect((await ds.lookup(11.58, 48.14)).forecast).toBeNull();
+	});
+
+	it('looks up the member counts at the place', async () => {
+		const grid = new Uint8Array(1440 * 721).fill(255);
+		// Munich's ERA5-Land cell centre (11.6° E, 48.1° N) → 0.25° row 168, column 766
+		grid[168 * 1440 + 766] = 31;
+		const { fetchFn } = server({
+			'/d/manifest.json': manifest,
+			'/d/forecast/forecast.json': forecastDoc,
+			'/d/forecast/grid.bin.gz': grid,
+			...points
+		});
+		const ds = await DataSource.open('/d', fetchFn);
+		expect(ds.manifest.forecast?.status).toBe('ok');
+		const r = await ds.lookup(11.58, 48.14);
+		expect(r.forecast).toEqual([{ definition: 'christmas_day', threshold: 'default', count: 31 }]);
+	});
+});

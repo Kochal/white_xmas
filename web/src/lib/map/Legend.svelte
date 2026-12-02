@@ -12,6 +12,10 @@
 		baselineLabel?: string;
 		/** The selected snow-depth threshold (contract v1.5). */
 		threshold?: Threshold | null;
+		/** Forecast (contract v1.7): ensemble size, snowfall view, not in range yet. */
+		members?: number;
+		snowfall?: boolean;
+		pending?: boolean;
 	}
 
 	let {
@@ -21,7 +25,10 @@
 		subtitle,
 		glaciers,
 		baselineLabel = '',
-		threshold = null
+		threshold = null,
+		members = 0,
+		snowfall = false,
+		pending = false
 	}: Props = $props();
 	let more = $state(false);
 
@@ -43,7 +50,7 @@
 		if (!colormap) return [];
 		const [lo, hi] = colormap.domain;
 		const at = (v: number) => ((v - lo) / (hi - lo)) * 100;
-		if (layer?.kind === 'probability' || layer?.kind === 'projection')
+		if (layer?.kind === 'probability' || layer?.kind === 'projection' || layer?.kind === 'forecast')
 			return [0, 25, 50, 75, 100].map((v) => ({ pos: at(v), label: `${v}%` }));
 		const mid = (lo + hi) / 2;
 		return [lo, mid, hi].map((v) => ({
@@ -64,6 +71,10 @@
 				return 'Linear trend in percentage points (pp) per decade.';
 			case 'projection_change':
 				return `Projected change in percentage points (pp) compared with today${baselineLabel ? ` (${baselineLabel})` : ''}.`;
+			case 'forecast':
+				return snowfall
+					? `Share of the ${members} ECMWF ensemble runs with at least 1 mm water equivalent of snowfall (about 1 cm of fresh snow) on at least one day.`
+					: `Share of the ${members} ECMWF ensemble runs with at least ${threshold?.cm ?? ''} cm of snow on the ground (model snow depth).`;
 		}
 	});
 	const depthPhrase = $derived(
@@ -98,7 +109,11 @@
 				<span style:left="{t.pos}%">{t.label}</span>
 			{/each}
 		</div>
-		{#if layer.kind === 'probability' || layer.kind === 'projection'}
+		{#if layer.kind === 'forecast'}
+			<div class="plain" aria-hidden="true">
+				<span>no run</span><span>half the runs</span><span>every run</span>
+			</div>
+		{:else if layer.kind === 'probability' || layer.kind === 'projection'}
 			<div class="plain" aria-hidden="true">
 				<span>never</span><span>1 in 2 years</span><span>every year</span>
 			</div>
@@ -120,11 +135,15 @@
 					of change
 				</li>
 			{/if}
-			{#if glaciers}
+			{#if glaciers && layer.kind !== 'forecast'}
 				<li><span class="swatch glacier"></span> Glacier: snow every year, not coloured</li>
 			{/if}
 			<li><span class="swatch none"></span> No colour: ocean or no data</li>
 		</ul>
+	{:else if pending}
+		<p class="unit" data-testid="legend-pending">
+			No forecast yet: Christmas is not within the 15-day forecast range.
+		</p>
 	{:else}
 		<p class="unit">There's no map layer for this combination. Click a place to see its numbers.</p>
 	{/if}

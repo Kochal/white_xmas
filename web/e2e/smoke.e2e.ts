@@ -212,3 +212,54 @@ test('threshold switch: calibrated by default, raw ERA5-Land on demand (contract
 		await expect(page.getByTestId('raw-note')).toBeVisible();
 	}
 });
+
+test('forecast: the Forecast tab shows member counts next to the usual odds', async ({ page }) => {
+	test.skip(REAL, 'fixture forecast');
+	await page.goto('/?layer=forecast&period=depth&at=48.1374,11.5755&place=Munich');
+	await expect(page.getByTestId('forecast-note')).toContainText('ECMWF run 12 Dec, 00 UTC');
+	const fc = page.getByTestId('place-panel').getByTestId('panel-forecast');
+	await expect(fc.getByTestId('forecast-depth')).toContainText(/\d+ of 50 runs \(\d+%\)/);
+	await expect(fc.getByTestId('forecast-depth')).toContainText(/Usually \d+%/);
+	await expect(fc.getByTestId('forecast-snowfall')).toContainText(/Snow falling: \d+ of 50 runs/);
+	// the normal of the same rule and threshold, one click away
+	const layersToggle = page.getByRole('button', { name: 'Map layers' });
+	if (await layersToggle.isVisible()) await layersToggle.click();
+	await page.getByTestId('forecast-modes').getByText('Normal 1996–2025').click();
+	await expect(page).toHaveURL(/layer=forecast_normal/);
+});
+
+test('forecast: before Christmas is in range it says when, with no numbers', async ({ page }) => {
+	test.skip(REAL, 'fixture forecast');
+	await page.route('**/forecast/forecast.json', (route) =>
+		route.fulfill({
+			json: {
+				format: 'wx-forecast-v1',
+				status: 'pending',
+				season: 2026,
+				days: ['2026-12-24', '2026-12-25', '2026-12-26'],
+				run: {
+					model: 'ECMWF IFS ENS',
+					time: '2026-12-02T00:00:00Z',
+					reaches: '2026-12-17T00:00:00Z'
+				},
+				normal_window: '1996_2025',
+				available_from: { christmas_day: '2026-12-11', snowfall: '2026-12-12' },
+				layers: []
+			}
+		})
+	);
+	await page.goto('/?layer=forecast&at=48.1374,11.5755&place=Munich');
+	await expect(page.getByTestId('forecast-pending')).toContainText('comes on 11 Dec');
+	const fc = page.getByTestId('place-panel').getByTestId('panel-forecast');
+	await expect(fc).toContainText('forecast from 11 Dec');
+	await expect(fc).not.toContainText(/of 50 runs/);
+});
+
+test('forecast: without forecast.json there is no Forecast tab', async ({ page }) => {
+	await page.route('**/forecast/forecast.json', (route) =>
+		route.fulfill({ status: 404, body: '' })
+	);
+	await page.goto('/?layer=forecast');
+	await expect(page.locator('.maplibregl-canvas')).toBeVisible({ timeout: 20_000 });
+	await expect(page.getByRole('radio', { name: 'Forecast' })).toHaveCount(0);
+});

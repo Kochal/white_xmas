@@ -21,6 +21,12 @@ describe('URL state', () => {
 		expect(parseUrlState(new URLSearchParams(qs))).toEqual(state);
 	});
 
+	it('keeps the forecast views', () => {
+		const p = (q: string) => parseUrlState(new URLSearchParams(q)).selection.kind;
+		expect(p('layer=forecast&period=snowfall')).toBe('forecast');
+		expect(p('layer=forecast_normal')).toBe('forecast_normal');
+	});
+
 	it('ignores malformed values instead of failing', () => {
 		const s = parseUrlState(new URLSearchParams('map=abc&at=95,10&layer=bogus&def=x'));
 		expect(s.view).toBeUndefined();

@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { parseManifest } from '#lib/data/manifest.ts';
+import { parseManifest, withForecast } from '#lib/data/manifest.ts';
+import { parseForecast } from '#lib/data/forecast.ts';
 import {
 	thresholdHasLayers,
 	availableKinds,
+	forecastModes,
 	futureModes,
 	normalizeSelection,
 	periodOptions,
@@ -280,5 +282,94 @@ describe('thresholds (contract v1.5)', () => {
 		expect(thresholdHasLayers(m, 'raw', 'all_three_days')).toBe(false);
 		const sel = normalizeSelection(m, { threshold: 'raw', definition: 'all_three_days' });
 		expect(sel.threshold).toBe('calibrated');
+	});
+});
+
+describe('forecast (contract v1.7)', () => {
+	const fcLayer = (definition: string, threshold: string | null) => ({
+		id: `fc_${definition}`,
+		kind: 'forecast',
+		definition,
+		threshold,
+		url: `forecast/tiles/fc_${definition}.pmtiles`,
+		colormap: 'probability'
+	});
+	function forecast(status: 'ok' | 'pending') {
+		return parseForecast({
+			format: 'wx-forecast-v1',
+			status,
+			season: 2026,
+			days: ['2026-12-24', '2026-12-25', '2026-12-26'],
+			run: { model: 'ECMWF IFS ENS', time: '2026-12-12T00:00:00Z', reaches: '', members: 50 },
+			normal_window: '1996_2025',
+			available_from: status === 'ok' ? {} : { christmas_day: '2026-12-11' },
+			layers: [fcLayer('christmas_day', 'default')],
+			snowfall: { rule: 'any_day', amount_mm_we: 1, layer: fcLayer('snowfall', null) }
+		});
+	}
+
+	it('has no Forecast tab without a forecast', () => {
+		expect(availableKinds(withForecast(manifest(), null))).not.toContain('forecast');
+	});
+
+	it('offers the Forecast tab, with snow on the ground and snow falling', () => {
+		const m = withForecast(manifest(), forecast('ok'));
+		expect(availableKinds(m)).toContain('forecast');
+		expect(periodOptions(m, 'forecast', 'christmas_day').map((o) => o.value)).toEqual([
+			'depth',
+			'snowfall'
+		]);
+		expect(forecastModes(m, 'depth')).toEqual(['forecast', 'forecast_normal']);
+	});
+
+	it('resolves the forecast layer of the rule and threshold, and snowfall for any rule', () => {
+		const m = withForecast(manifest(), forecast('ok'));
+		const sel = normalizeSelection(m, { kind: 'forecast', definition: 'christmas_day' });
+		expect(sel.period).toBe('depth');
+		expect(resolveLayer(m, sel)?.id).toBe('fc_christmas_day');
+		expect(resolveLayer(m, { ...sel, definition: 'all_three_days' })).toBeNull();
+		expect(resolveLayer(m, { ...sel, definition: 'all_three_days', period: 'snowfall' })?.id).toBe(
+			'fc_snowfall'
+		);
+	});
+
+	it('shows the normal of the same rule and threshold beside the forecast', () => {
+		const m = withForecast(manifest(), forecast('ok'));
+		const sel = normalizeSelection(m, { kind: 'forecast_normal', period: 'depth' });
+		expect(sel.kind).toBe('forecast_normal');
+		expect(resolveLayer(m, sel)?.id).toBe('p2'); // probability, christmas_day, 1996_2025
+		// no snowfall normal in this manifest
+		expect(forecastModes(m, 'snowfall')).toEqual(['forecast']);
+	});
+
+	it('keeps the Forecast tab while it is pending, with no layer to draw', () => {
+		const m = withForecast(manifest(), forecast('pending'));
+		const sel = normalizeSelection(m, { kind: 'forecast' });
+		expect(sel.kind).toBe('forecast');
+		expect(resolveLayer(m, sel)).toBeNull();
+	});
+});
+
+describe('forecast layers and the threshold switch', () => {
+	it('do not make a threshold look available on the ERA5-Land tabs', () => {
+		const fc = parseForecast({
+			format: 'wx-forecast-v1',
+			status: 'ok',
+			season: 2026,
+			run: { model: 'x', time: '2026-12-12T00:00:00Z', reaches: '', members: 50 },
+			layers: [
+				{
+					id: 'fr',
+					kind: 'forecast',
+					definition: 'all_three_days',
+					threshold: 'raw',
+					url: 'forecast/tiles/fr.pmtiles',
+					colormap: 'probability'
+				}
+			]
+		});
+		const m = withForecast(manifest(), fc);
+		expect(thresholdHasLayers(m, 'raw', 'all_three_days')).toBe(false);
+		expect(thresholdHasLayers(m, 'raw', 'all_three_days', 'forecast')).toBe(true);
 	});
 });

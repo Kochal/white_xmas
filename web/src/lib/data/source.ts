@@ -4,7 +4,14 @@
  */
 import { LruCache } from './cache';
 import { cellCentre, cellOf, tileOf, type Cell, type TileAddress } from './grid';
-import { loadManifest, type Manifest } from './manifest';
+import {
+	countsAt,
+	fetchForecastGrid,
+	loadForecast,
+	type ForecastCount,
+	type ForecastGrid
+} from './forecast';
+import { loadManifest, withForecast, type Manifest } from './manifest';
 import { fetchPlacesFile, type Place, type PlacesMeta } from './places';
 import {
 	cellHistory,
@@ -33,6 +40,8 @@ export interface CellLookup {
 	projection: ProjectedProbability[] | null;
 	/** True when a neighbouring land cell was used instead of the requested one. */
 	moved: boolean;
+	/** Forecast member counts at this place (contract v1.7), when a forecast is published. */
+	forecast: ForecastCount[] | null;
 }
 
 export class DataSource {
@@ -41,6 +50,7 @@ export class DataSource {
 	#index: Promise<Set<string>> | null = null;
 	#places: Promise<{ places: Place[]; meta: PlacesMeta }> | null = null;
 	#regions: Promise<Region[]> | null = null;
+	#forecastGrid: Promise<ForecastGrid> | null = null;
 
 	constructor(
 		readonly base: string,
@@ -50,7 +60,9 @@ export class DataSource {
 
 	static async open(base: string, fetchFn?: typeof fetch): Promise<DataSource> {
 		const f = fetchFn ?? ((...args: Parameters<typeof fetch>) => fetch(...args));
-		return new DataSource(base, await loadManifest(base, f), f);
+		// the forecast is optional: loadForecast resolves to null when it is absent or broken
+		const [m, fc] = await Promise.all([loadManifest(base, f), loadForecast(base, f)]);
+		return new DataSource(base, withForecast(m, fc), f);
 	}
 
 	/** Absolute or base-relative URL of a manifest-relative path. */
@@ -89,6 +101,14 @@ export class DataSource {
 		this.#regions ??= loadRegions(this.base, this.manifest.regions, this.fetchFn);
 		this.#regions.catch(() => (this.#regions = null));
 		return this.#regions;
+	}
+
+	forecastGrid(): Promise<ForecastGrid> | null {
+		const g = this.manifest.forecast?.grid;
+		if (!g) return null;
+		this.#forecastGrid ??= fetchForecastGrid(this.base, g, this.fetchFn);
+		this.#forecastGrid.catch(() => (this.#forecastGrid = null));
+		return this.#forecastGrid;
 	}
 
 	async #cellAt(cell: Cell): Promise<{ tile: TileAddress; history: CellHistory | null }> {
@@ -145,14 +165,25 @@ export class DataSource {
 				}
 			}
 		}
+		const centre = cellCentre(cell);
+		let forecast: ForecastCount[] | null = null;
+		const fg = status === 'ok' ? this.forecastGrid() : null;
+		if (fg) {
+			try {
+				forecast = countsAt(await fg, centre.lon, centre.lat);
+			} catch {
+				forecast = null; // the forecast is optional; the panel just omits it
+			}
+		}
 		return {
 			cell,
-			centre: cellCentre(cell),
+			centre,
 			tile,
 			status,
 			history: status === 'ok' ? history : null,
 			projection,
-			moved
+			moved,
+			forecast
 		};
 	}
 }

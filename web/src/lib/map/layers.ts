@@ -13,9 +13,12 @@ import {
 	type Window
 } from '#lib/data/manifest.ts';
 
+/** A map view: a layer kind, or the forecast's normal view. */
+export type TabKind = LayerKind | 'forecast_normal';
+
 export interface Selection {
 	definition: string;
-	kind: LayerKind;
+	kind: TabKind;
 	/** window id (probability, trend), "<from>__<to>" (change) or a warming level (projection) */
 	period: string;
 	/** threshold id (contract v1.5) */
@@ -27,12 +30,14 @@ export interface Option {
 	label: string;
 }
 
-export const KIND_LABELS: Record<LayerKind, string> = {
+export const KIND_LABELS: Record<TabKind, string> = {
 	probability: 'Probability',
 	change: 'Change',
 	trend: 'Trend',
 	projection: 'Future',
-	projection_change: 'Future'
+	projection_change: 'Future',
+	forecast: 'Forecast',
+	forecast_normal: 'Forecast'
 };
 
 /** The two views under the Future tab (contract v1.2). */
@@ -42,10 +47,56 @@ export const FUTURE_MODE_LABELS = {
 } as const;
 export type FutureMode = keyof typeof FUTURE_MODE_LABELS;
 
-const KIND_ORDER: LayerKind[] = ['probability', 'change', 'trend', 'projection'];
+const KIND_ORDER: TabKind[] = ['probability', 'change', 'trend', 'projection', 'forecast'];
 
-export const isFuture = (k: LayerKind): k is FutureMode =>
+export const isFuture = (k: TabKind): k is FutureMode =>
 	k === 'projection' || k === 'projection_change';
+
+/**
+ * The two views under the Forecast tab (contract v1.7): this year's forecast and the
+ * 1996–2025 normal of the same rule and threshold, to compare with the usual odds.
+ */
+export type ForecastMode = 'forecast' | 'forecast_normal';
+export const isForecast = (k: TabKind): k is ForecastMode =>
+	k === 'forecast' || k === 'forecast_normal';
+
+/** Forecast variables (the Forecast tab's "period"). */
+export const FORECAST_VARIABLE_LABELS = {
+	depth: 'Snow on the ground',
+	snowfall: 'Snow falling'
+} as const;
+
+/** The normal layer shown beside the forecast: probability in the forecast's normal window,
+ * or the snowfall normal (kind 'snowfall_normal', once the data has it). */
+function normalLayer(m: Manifest, variable: string, definition: string, threshold: string) {
+	const w = m.forecast?.normal_window;
+	if (!w) return null;
+	if (variable === 'snowfall')
+		return (
+			m.layers.find(
+				(l) => l.kind === 'probability' && l.definition === 'snowfall' && l.window === w
+			) ?? null
+		);
+	return (
+		m.layers.find(
+			(l) =>
+				l.kind === 'probability' &&
+				l.definition === definition &&
+				l.threshold === threshold &&
+				l.window === w
+		) ?? null
+	);
+}
+
+/** Forecast views for a variable: the forecast, and the normal when the data has one. */
+export function forecastModes(m: Manifest, variable: string): ForecastMode[] {
+	if (!m.forecast) return [];
+	const hasNormal =
+		variable === 'snowfall'
+			? !!normalLayer(m, 'snowfall', '', '')
+			: m.layers.some((l) => l.kind === 'probability' && l.window === m.forecast?.normal_window);
+	return hasNormal ? ['forecast', 'forecast_normal'] : ['forecast'];
+}
 
 const matches = (l: Layer, definition?: string, threshold?: string) =>
 	(definition === undefined || l.definition === definition) &&
@@ -62,9 +113,20 @@ export function futureModes(m: Manifest, definition?: string, threshold?: string
 	);
 }
 
-/** Whether a threshold has any map layer for a definition (raw: Snow on Christmas Day only). */
-export function thresholdHasLayers(m: Manifest, threshold: string, definition: string): boolean {
-	return m.layers.some((l) => matches(l, definition, threshold));
+/**
+ * Whether a threshold has any map layer for a definition (raw: Snow on Christmas Day only).
+ * Forecast layers count only under the Forecast tab, and only there.
+ */
+export function thresholdHasLayers(
+	m: Manifest,
+	threshold: string,
+	definition: string,
+	kind?: TabKind
+): boolean {
+	const forecastTab = !!kind && isForecast(kind);
+	return m.layers.some(
+		(l) => (l.kind === 'forecast') === forecastTab && matches(l, definition, threshold)
+	);
 }
 
 /**
@@ -72,11 +134,13 @@ export function thresholdHasLayers(m: Manifest, threshold: string, definition: s
  * `projection_change` layers. With a definition, Future is offered only when that definition
  * has projection layers (contract v1: Snow on Christmas Day only).
  */
-export function availableKinds(m: Manifest, definition?: string, threshold?: string): LayerKind[] {
+export function availableKinds(m: Manifest, definition?: string, threshold?: string): TabKind[] {
 	return KIND_ORDER.filter((k) =>
 		k === 'projection'
 			? futureModes(m, definition, threshold).length > 0
-			: m.layers.some((l) => l.kind === k && matches(l, undefined, threshold))
+			: k === 'forecast'
+				? !!m.forecast
+				: m.layers.some((l) => l.kind === k && matches(l, undefined, threshold))
 	);
 }
 
@@ -102,15 +166,31 @@ function layerPeriod(l: Layer): string {
 		case 'projection':
 		case 'projection_change':
 			return String(l.warming_level);
+		case 'forecast':
+			return l.variable;
 	}
 }
 
 export function periodOptions(
 	m: Manifest,
-	kind: LayerKind,
+	kind: TabKind,
 	definition: string,
 	threshold: string = defaultThreshold(m).id
 ): Option[] {
+	if (isForecast(kind)) {
+		const f = m.forecast;
+		if (!f) return [];
+		// pending: both variables, so the tab can say when each comes into range
+		const vars = (['depth', 'snowfall'] as const).filter(
+			(v) =>
+				f.status === 'pending' ||
+				(v === 'depth' ? true : f.layers.some((l) => l.variable === 'snowfall')) ||
+				'snowfall' in f.available_from
+		);
+		return vars
+			.filter((v) => kind === 'forecast' || forecastModes(m, v).includes('forecast_normal'))
+			.map((v) => ({ value: v, label: FORECAST_VARIABLE_LABELS[v] }));
+	}
 	const layers = m.layers.filter((l) => l.kind === kind && matches(l, definition, threshold));
 	if (kind === 'probability' || kind === 'trend') {
 		const ids = new Set(layers.map(layerPeriod));
@@ -151,17 +231,25 @@ export function normalizeSelection(m: Manifest, partial: Partial<Selection>): Se
 	const threshold =
 		partial.threshold &&
 		m.thresholds.some((t) => t.id === partial.threshold) &&
-		thresholdHasLayers(m, partial.threshold, definition)
+		(thresholdHasLayers(m, partial.threshold, definition, partial.kind) ||
+			// a pending forecast has no layers yet: any threshold may be chosen
+			(!!partial.kind && isForecast(partial.kind) && m.forecast?.status === 'pending'))
 			? partial.threshold
 			: fallback;
 	const kinds = availableKinds(m, undefined, threshold);
 	const modes = futureModes(m, definition, threshold);
-	let kind: LayerKind;
-	if (partial.kind && isFuture(partial.kind) && modes.length) {
+	let kind: TabKind;
+	if (partial.kind && isForecast(partial.kind) && m.forecast) {
+		const fm = forecastModes(m, partial.period === 'snowfall' ? 'snowfall' : 'depth');
+		kind = fm.includes(partial.kind) ? partial.kind : 'forecast';
+	} else if (partial.kind && isFuture(partial.kind) && modes.length) {
 		kind = modes.includes(partial.kind) ? partial.kind : modes[0];
 	} else {
 		kind =
-			partial.kind && kinds.includes(partial.kind) && !isFuture(partial.kind)
+			partial.kind &&
+			kinds.includes(partial.kind) &&
+			!isFuture(partial.kind) &&
+			!isForecast(partial.kind)
 				? partial.kind
 				: (kinds[0] ?? 'probability');
 	}
@@ -178,6 +266,18 @@ export function normalizeSelection(m: Manifest, partial: Partial<Selection>): Se
 }
 
 export function resolveLayer(m: Manifest, sel: Selection): Layer | null {
+	if (sel.kind === 'forecast_normal')
+		return normalLayer(m, sel.period, sel.definition, sel.threshold);
+	if (sel.kind === 'forecast')
+		return (
+			m.layers.find(
+				(l) =>
+					l.kind === 'forecast' &&
+					l.variable === sel.period &&
+					(sel.period === 'snowfall' ||
+						(l.definition === sel.definition && l.threshold === sel.threshold))
+			) ?? null
+		);
 	return (
 		m.layers.find(
 			(l) =>

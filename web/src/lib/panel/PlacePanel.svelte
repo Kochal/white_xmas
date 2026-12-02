@@ -16,6 +16,7 @@
 		thresholdNote
 	} from '#lib/data/manifest.ts';
 	import type { Selection } from '#lib/map/layers.ts';
+	import { dayLabel, forecastSummary, runLabel } from '#lib/data/forecast.ts';
 	import DecadeBars from './DecadeBars.svelte';
 	import FutureRanges from './FutureRanges.svelte';
 	import YearStrip from './YearStrip.svelte';
@@ -112,6 +113,18 @@
 		return probability(s, nowWin.start, nowWin.end).p;
 	});
 
+	/** Christmas forecast (contract v1.7): member counts here, next to the usual odds. */
+	const fc = $derived(manifest.forecast ?? null);
+	const fcMembers = $derived(fc?.run.members ?? 0);
+	const fcCount = (d: string, t: string | null) =>
+		lookup?.forecast?.find((b) => b.definition === d && b.threshold === t) ?? null;
+	const fcDepth = $derived(fcCount(definition.id, threshold.id));
+	const fcSnow = $derived(fcCount('snowfall', null));
+	const fcNormalWin = $derived(win(fc?.normal_window) ?? nowWin);
+	const fcNormal = $derived(
+		history && fcNormalWin ? probability(strip, fcNormalWin.start, fcNormalWin.end) : null
+	);
+
 	const title = $derived(
 		label?.name ?? (lookup ? latLonLabel(lookup.centre.lat, lookup.centre.lon) : 'Selected place')
 	);
@@ -172,6 +185,47 @@
 					</p>
 				{/if}
 			</section>
+
+			{#if fc}
+				<section class="forecast" data-testid="panel-forecast">
+					<h3>Christmas {fc.season} forecast</h3>
+					{#if fc.available_from[definition.id]}
+						<p data-testid="forecast-depth">
+							{definition.label}: forecast from {dayLabel(fc.available_from[definition.id])}, when
+							Christmas is within the 15-day forecast range.
+						</p>
+					{:else if fcDepth && fcDepth.count !== null}
+						<p data-testid="forecast-depth">
+							<strong>{forecastSummary(fcDepth.count, fcMembers)}</strong>
+							have at least {threshold.cm} cm of snow on the ground {depthLabel}.
+							{#if fcNormal && fcNormal.p !== null}
+								<span class="muted">Usually {formatPct(fcNormal.p)} ({fcNormalWin?.label}).</span>
+							{/if}
+						</p>
+					{:else if fcDepth}
+						<p data-testid="forecast-depth">
+							No forecast here: the forecast model has sea in this cell.
+						</p>
+					{/if}
+					{#if fc.available_from.snowfall}
+						<p data-testid="forecast-snowfall">
+							Snow falling: forecast from {dayLabel(fc.available_from.snowfall)}.
+						</p>
+					{:else if fcSnow && fcSnow.count !== null}
+						<p data-testid="forecast-snowfall">
+							Snow falling: <strong>{forecastSummary(fcSnow.count, fcMembers)}</strong>
+							have at least {fc.snowfall?.amount_mm_we ?? 1} mm water equivalent (about 1 cm of fresh
+							snow) on at least one of Dec 24–26.
+						</p>
+					{/if}
+					<p class="muted small">
+						{#if fc.status === 'ok'}{runLabel(fc)}.{/if}
+						Snow depth here comes from the ECMWF forecast model, not ERA5-Land, so it can differ from
+						the history below. Ten to fifteen days ahead, a forecast is only a little better than the
+						usual odds.
+					</p>
+				</section>
+			{/if}
 
 			<label class="def">
 				<span class="visually-hidden">Definition</span>
@@ -298,6 +352,14 @@
 </aside>
 
 <style>
+	.forecast {
+		padding: 8px 10px;
+		border-radius: 8px;
+		background: var(--accent-soft);
+	}
+	.forecast p {
+		margin: 4px 0;
+	}
 	.panel {
 		position: absolute;
 		z-index: 6;
