@@ -54,7 +54,12 @@ from .stations import GHCN, USER_AGENT, _exclusion, _get, calibrate
 
 log = logging.getLogger(__name__)
 
-DAYS = ("1224", "1225", "1226")
+# a station value dated D is the morning reading of the 24 h before it (DWD ~06 UTC, US co-op
+# observers mostly 07-08 local time), so new snow that fell on 24 Dec is reported on 25 Dec.
+# We read 24-27 Dec and compare the model's 24-26 Dec with the readings of 25-27 Dec
+# (``offset`` 1, the default) or, as a check, of 24-26 Dec (``offset`` 0).
+DAYS = ("1224", "1225", "1226", "1227")
+OFFSETS = (1, 0)
 DWD = (
     "https://opendata.dwd.de/climate_environment/CDC/observations_germany/climate/daily/"
     "more_precip/historical/"
@@ -94,21 +99,21 @@ def settings(cfg: Config) -> dict:
 
 # --------------------------------------------------------------------------- reading
 def read_ghcn_snow(path: Path) -> dict[int, list[int | None]]:
-    """{year: [SNOW mm on 24, 25, 26 Dec]} with None for missing or quality-flagged days."""
+    """{year: [SNOW mm on 24-27 Dec]} with None for missing or quality-flagged days."""
     out: dict[int, list[int | None]] = {}
     with gzip.open(path, "rt") as f:
         for line in f:
             p = line.rstrip("\n").split(",")
             if len(p) < 6 or p[2] != "SNOW" or p[1][4:8] not in DAYS:
                 continue
-            row = out.setdefault(int(p[1][:4]), [None, None, None])
+            row = out.setdefault(int(p[1][:4]), [None] * len(DAYS))
             if p[5] == "":  # no quality flag
                 row[DAYS.index(p[1][4:8])] = int(p[3])  # a trace ("T") is stored as 0
     return out
 
 
 def read_dwd_nsh(path: Path) -> dict[int, list[int | None]]:
-    """{year: [new snow mm on 24, 25, 26 Dec]} from a DWD daily ``more_precip`` zip."""
+    """{year: [new snow mm on 24-27 Dec]} from a DWD daily ``more_precip`` zip."""
     out: dict[int, list[int | None]] = {}
     with zipfile.ZipFile(path) as z:
         name = next(n for n in z.namelist() if n.startswith("produkt_"))
@@ -119,19 +124,21 @@ def read_dwd_nsh(path: Path) -> dict[int, list[int | None]]:
             p = [x.strip() for x in line.split(";")]
             if len(p) <= k_nsh or p[k_date][4:8] not in DAYS:
                 continue
-            row = out.setdefault(int(p[k_date][:4]), [None, None, None])
+            row = out.setdefault(int(p[k_date][:4]), [None] * len(DAYS))
             v = int(float(p[k_nsh]))
             row[DAYS.index(p[k_date][4:8])] = None if v < 0 else 10 * v
     return out
 
 
-def observed(obs: dict[int, list[int | None]], obs_mm: float) -> dict[int, bool]:
-    """Years with all three days reported: did one reach ``obs_mm`` of new snow?"""
-    return {
-        y: any(v >= obs_mm for v in vals)
-        for y, vals in obs.items()
-        if all(v is not None for v in vals)
-    }
+def observed(obs: dict[int, list[int | None]], obs_mm: float, offset: int = 1) -> dict[int, bool]:
+    """Years with all three readings reported (24-26 Dec shifted by ``offset`` days): did one
+    reach ``obs_mm`` of new snow?"""
+    out = {}
+    for y, vals in obs.items():
+        days = vals[offset : offset + 3]
+        if len(days) == 3 and all(v is not None for v in days):
+            out[y] = any(v >= obs_mm for v in days)
+    return out
 
 
 # --------------------------------------------------------------------------- selection
@@ -253,9 +260,10 @@ def station_row(
     obs_mm: float,
     sc: dict,
     years: tuple[int, int],
+    offset: int = 1,
 ) -> dict | None:
     """One station's observed and model frequencies, or None with too few common years."""
-    ev = observed(obs, obs_mm)
+    ev = observed(obs, obs_mm, offset)
     yrs = sorted(y for y in ev if years[0] <= y <= years[1] and y in model
                  and np.isfinite(model[y]).all())  # fmt: skip
     if len(yrs) < int(sc.get("min_years", 15)):
@@ -303,32 +311,72 @@ def run(cfg: Config, paths: DataPaths, out_dir: Path | None = None) -> dict:
     model = model_series(paths, [c for _, _, c in picked], years)
     if not model:
         raise FileNotFoundError("no ERA5-Land snowfall files: run `whitexmas download --snowfall`")
-    rows = []
-    for k, (s, obs, cell) in enumerate(picked):
-        series = {y: m[k] for y, m in model.items()}
-        elev = float(oro[cell]) if oro is not None else float("nan")
-        r = station_row(s, obs, series, elev, sc["amounts_mm_we"], sc["obs_mm"], sc,
-                        (cfg.first_year, cfg.last_year))  # fmt: skip
-        if r:
-            r["cell"] = list(cell)
-            rows.append(r)
     amounts = sc["amounts_mm_we"]
+    white = float(sc["always_white_pct"])
+
+    def rows_for(yrs: tuple[int, int], offsets: dict[str, int]) -> list[dict]:
+        rows = []
+        for k, (st, obs, cell) in enumerate(picked):
+            series = {y: m[k] for y, m in model.items()}
+            elev = float(oro[cell]) if oro is not None else float("nan")
+            r = station_row(st, obs, series, elev, amounts, sc["obs_mm"], sc, yrs,
+                            offsets[st.source])  # fmt: skip
+            if r:
+                r["cell"] = list(cell)
+                r["offset_days"] = offsets[st.source]
+                rows.append(r)
+        return rows
+
+    def calibration(rows: list[dict]) -> dict:
+        return {
+            "all": calibrate(rows, amounts, white),
+            **{
+                src: calibrate([r for r in rows if r["source"] == src], amounts, white)
+                for src in ("ghcn", "dwd")
+                if sum(1 for r in rows if r["source"] == src and not r["exclude"]) > 2
+            },
+        }
+
+    def agreement(rows: list[dict], src: str) -> float:
+        """Mean share of years where model and station agree, over the amounts and stations."""
+        used = [r for r in rows if r["source"] == src and not r["exclude"]]
+        if not used:
+            return float("nan")
+        return float(np.mean([np.mean(list(r["agree_pct"].values())) for r in used]))
+
+    # which reading day goes with the model's UTC day depends on the observing practice
+    # (morning readings dated the next day, or calendar days), so per source we keep the
+    # offset under which station and model agree in more years
+    full = (cfg.first_year, cfg.last_year)
+    by_offset = {o: rows_for(full, dict.fromkeys(("ghcn", "dwd"), o)) for o in OFFSETS}
+    agree = {src: {o: agreement(by_offset[o], src) for o in OFFSETS} for src in ("ghcn", "dwd")}
+    chosen = {src: max(OFFSETS, key=lambda o, src=src: (agree[src][o], o)) for src in agree}
+
+    from .snowfall import normal_window
+
+    normal = tuple(int(y) for y in normal_window(cfg).split("_"))
+    variants = [(full, chosen)] + [(full, dict.fromkeys(chosen, o)) for o in OFFSETS]
+    variants.append((normal, chosen))
+    done = []
+    for yrs, offs in variants:
+        rows_v = rows_for(yrs, offs)
+        done.append({"years": list(yrs), "offset_days": offs, "rows": rows_v,
+                     "calibration": calibration(rows_v)})  # fmt: skip
+    head = done[0]
+    rows = head["rows"]
     result = {
         "built": datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "amount_in_use_mm_we": float((cfg.raw.get("forecast") or {}).get("snowfall_mm_we", 2.0)),
         "obs_mm": sc["obs_mm"],
-        "years": [cfg.first_year, cfg.last_year],
+        "years": head["years"],
+        "offset_days": head["offset_days"],
+        "agreement_by_offset": agree,
         "stations": rows,
-        "calibration": {
-            "all": calibrate(rows, amounts, float(sc["always_white_pct"])),
-            **{
-                src: calibrate(
-                    [r for r in rows if r["source"] == src], amounts, float(sc["always_white_pct"])
-                )
-                for src in ("ghcn", "dwd")
-                if sum(1 for r in rows if r["source"] == src and not r["exclude"]) > 2
-            },
-        },  # fmt: skip
+        "calibration": head["calibration"],
+        "checks": [
+            {k: v for k, v in var.items() if k != "rows"} | {"n_rows": len(var["rows"])}
+            for var in done[1:]
+        ],
     }
     out_dir = out_dir or paths.products / "sanity"
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -377,6 +425,23 @@ def render_html(res: dict, amounts: list[float]) -> str:
                      ("dwd", "Germany (DWD NSH_TAG)")):  # fmt: skip
         if k in res["calibration"]:
             parts.append(f"<h2>{label}</h2>{table(res['calibration'][k])}")
+    use = res["amount_in_use_mm_we"]
+    checks = "".join(
+        f"<li>Years {c['years'][0]}–{c['years'][1]}, readings shifted by "
+        + ", ".join(f"{k} {v} day(s)" for k, v in c["offset_days"].items())
+        + ": "
+        + "; ".join(
+            f"{k} best {cal['best_cm']:g} mm, bias at {use:g} mm "
+            f"{cal['stats'][use]['bias_pp']:+.1f} pp, "
+            f"agreement {cal['stats'][use]['agree_pct']:.0f}%"
+            for k, cal in c["calibration"].items()
+            if use in cal["stats"]
+        )
+        + "</li>"
+        for c in res.get("checks", [])
+    )
+    if checks:
+        parts.append(f"<h2>Checks</h2><ul>{checks}</ul>")
     stations = "".join(
         f"<tr><td>{html.escape(r['name'] or r['id'])}</td><td>{r['source']}</td>"
         f"<td>{r['years']}</td><td>{r['obs_pct']:.0f}</td>"
@@ -389,10 +454,14 @@ def render_html(res: dict, amounts: list[float]) -> str:
 <style>body{{font:14px system-ui;max-width:60em;margin:2em auto}}table{{border-collapse:collapse}}
 td,th{{border:1px solid #ccc;padding:2px 6px;text-align:right}}.best{{background:#e8f4ff}}</style>
 <h1>Snow falling: ERA5-Land snowfall against stations</h1>
-<p>Built {res["built"]}. Observed: at least {res["obs_mm"]} mm of new snow on one of 24–26
-December (all three days reported). Model: ERA5-Land daily snowfall (UTC days) at the station's
-cell, at least the amount in water equivalent. Years {res["years"][0]}–{res["years"][1]} where
-both exist. The site uses ≥ {res["amount_in_use_mm_we"]:g} mm w.e.</p>
+<p>Built {res["built"]}. Observed: at least {res["obs_mm"]} mm of new snow in one of the
+readings matched to 24–26 December (all three reported). Readings are shifted per source by
+the number of days under which station and model agree more often:
+{", ".join(f"{k} {v}" for k, v in res["offset_days"].items())} (a morning reading dated 25 Dec
+covers the 24 hours before it). Model: ERA5-Land daily snowfall (UTC days 24–26 December) at
+the station's cell, at least the amount in water equivalent. Years
+{res["years"][0]}–{res["years"][1]} where both exist.
+The site uses ≥ {res["amount_in_use_mm_we"]:g} mm w.e.</p>
 <p>Sources: GHCN-Daily (NOAA NCEI) and Deutscher Wetterdienst (CC BY 4.0). ERA5-Land snowfall is
 interpolated ERA5 model output, not an observation; stations measure one point, the model a
 9 km cell, and observers read in the morning, local time, so days are shifted by some hours.</p>

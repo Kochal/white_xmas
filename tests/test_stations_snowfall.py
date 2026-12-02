@@ -28,8 +28,8 @@ def test_ghcn_snow_reads_the_three_days_drops_flagged_values_and_counts_trace_as
         "USW1,20001201,SNOW,0,,,7,",
     ])  # fmt: skip
     obs = ss.read_ghcn_snow(p)
-    assert obs[2000] == [25, 0, 51]
-    assert obs[2001] == [None, 0, 0]
+    assert obs[2000] == [25, 0, 51, None]
+    assert obs[2001] == [None, 0, 0, None]
 
 
 def test_dwd_new_snow_in_cm_becomes_mm_and_minus_999_is_missing(tmp_path):
@@ -45,16 +45,24 @@ def test_dwd_new_snow_in_cm_becomes_mm_and_minus_999_is_missing(tmp_path):
         z.writestr("produkt_nieder_tag_19540601_20251231_03379.txt", text)
     p = tmp_path / "d.zip"
     p.write_bytes(buf.getvalue())
-    assert ss.read_dwd_nsh(p) == {2010: [20, 0, None]}
+    assert ss.read_dwd_nsh(p) == {2010: [20, 0, None, 90]}
 
 
-def test_observed_needs_all_three_days():
-    obs = {2000: [0, 12, None], 2001: [0, 12, 0], 2002: [0, 9, 0], 2003: [None, None, None]}
-    assert ss.observed(obs, 10) == {2001: True, 2002: False}
+def test_observed_needs_all_three_readings():
+    obs = {2000: [0, 12, None, 0], 2001: [0, 12, 0, 0], 2002: [0, 9, 0, 0], 2003: [None] * 4}
+    assert ss.observed(obs, 10, offset=0) == {2001: True, 2002: False}
+
+
+def test_readings_are_shifted_by_a_day_by_default():
+    # a morning reading dated 25 Dec covers snow that fell on 24 Dec, so the model's 24-26 Dec
+    # are compared with the readings of 25-27 Dec
+    obs = {2000: [12, 0, 0, 0], 2001: [None, 0, 0, 15], 2002: [0, 0, 0, None]}
+    assert ss.observed(obs, 10) == {2000: False, 2001: True}
+    assert ss.observed(obs, 10, offset=0) == {2000: True, 2002: False}
 
 
 def test_rows_compare_observed_years_with_model_amounts():
-    obs = {y: [12 if y % 2 else 0, 0, 0] for y in range(1996, 2026)}  # 15 of 30 years
+    obs = {y: [0, 12 if y % 2 else 0, 0, 0] for y in range(1996, 2026)}  # 15 of 30 years
     # model: 2 mm w.e. in the odd years, 0.6 mm in the even ones
     model = {y: np.array([2.0 if y % 2 else 0.6, 0.0, 0.0]) for y in range(1996, 2026)}
     st = ss.SnowStation("US1", "Test", 45.0, -90.0, 300.0, "ghcn")

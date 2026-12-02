@@ -176,21 +176,36 @@ days ahead. It is refreshed with every new run, twice a day.
   answer the same question; the forecast model's own snowfall has not been checked against
   stations.
 - **Snow falling, checked against stations.** We compared ERA5-Land with the new snow measured at
-  264 stations (211 in the US and Canada from GHCN-Daily, 53 in Germany from Deutscher
-  Wetterdienst), counting a station year as snowy when at least 1 cm of new snow was reported on
-  one of 24–26 December. ERA5-Land's ≥ 1 mm water equivalent, the first choice (1 mm of water is
-  about 1 cm of fresh snow), happened too often: on average in 8 percentage points more years than
-  the stations report (13 in Germany, 7 in North America; correlation across stations 0.87).
-  Models tend to produce light snowfall too often, and an observer may not record a thin layer
-  that has settled or melted by the morning reading. **2 mm water equivalent** matches the
-  stations on average (−1 percentage point, mean absolute difference 8 points; 1.5 mm would fit
-  North America best, 2–3 mm Germany), and leaving out each station in turn picks 2 mm every
-  time, so the site uses 2 mm. It is still a modelled amount: at a single place the share can
-  differ from the station's by 10 points or more. Stations were chosen from the station inventories (the longest record per 2° box in
-  North America, per 1° box in Germany) with the snow-depth check's rules for patchy records and
-  elevation; the full table is in `products/sanity/snowfall_station_check.html`
-  (`whitexmas stations-snowfall`). ECA&D's European station data could not be used: its licence
-  allows no redistribution of results.
+  266 stations (211 in the US and Canada from GHCN-Daily, 55 in Germany from Deutscher
+  Wetterdienst) over all years 1950–2025 in which both exist (a median of 56 years per station).
+  A station year counts as snowy when at least 1 cm of new snow was reported for one of 24–26
+  December.
+  - *Matching the days.* A station value is the reading of the 24 hours before the observation.
+    German stations read in the morning (about 06 UTC) and date it that day, so snow that fell on
+    24 December is reported on the 25th: we compare the model's 24–26 December (UTC days) with
+    the readings of 25–27 December. In North America observing times vary (airport stations use
+    local calendar days, volunteers read at different hours); there the readings of 24–26
+    December agree better with the model (83% of years against 80%), so we keep those. Per source we use the matching under
+    which station and model agree in more years.
+  - *Result.* ERA5-Land's ≥ 1 mm water equivalent, the first choice (1 mm of water is about 1 cm
+    of fresh snow), happened too often: in 7 percentage points more years than the stations
+    report (10 in Germany, 6.5 in North America; correlation across stations 0.87). Models tend
+    to produce light snowfall too often, and an observer may not record a thin layer that has
+    settled or melted by the morning reading. **2 mm water equivalent** matches the stations best
+    on average (−1.8 percentage points, mean absolute difference 8 points; 1.5 mm gives +2.1). By
+    source, 1.5 mm fits North America best and 2 mm Germany. Over 1996–2025 alone (238 stations),
+    2 mm is again the best (−1.9 points). The site uses 2 mm.
+  - *How firm.* Leaving out one station at a time picks 2 mm in 264 of 266 cases. That shows the
+    choice doesn't hinge on a few stations, not that 2 mm is right everywhere: the two regions
+    each prefer a different amount (North America 1.5 mm, Germany 2 mm; Germany 3 mm without the
+    day matching), and at a single place the share can differ from the station's by 10 points or
+    more. Comparing the readings of 24–26 December everywhere also gives 2 mm; shifting
+    everywhere by one day gives 1.5 mm (+1.7 points, against −2.2 at 2 mm).
+  - Stations were chosen from the station inventories (the longest record per 2° box in North
+    America, per 1° box in Germany) with the snow-depth check's rules for patchy records and
+    elevation; the full table, with all these variants, is in
+    `products/sanity/snowfall_station_check.html` (`whitexmas stations-snowfall`). ECA&D's
+    European station data could not be used: its licence allows no redistribution of results.
 - **When.** A rule appears once every hour it needs is within the forecast's 15 days: Christmas
   Day with the run of 11 December 00 UTC, the three-day rules and snow falling with the run of
   12 December 00 UTC (each online about 9 hours later). Until then the tab says when, and shows
