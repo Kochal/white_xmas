@@ -5,7 +5,7 @@
 import { LruCache } from './cache';
 import { cellCentre, cellOf, tileOf, type Cell, type TileAddress } from './grid';
 import {
-	countsAt,
+	forecastAt,
 	fetchForecastGrid,
 	loadForecast,
 	type ForecastCount,
@@ -42,7 +42,12 @@ export interface CellLookup {
 	moved: boolean;
 	/** Forecast member counts at this place (contract v1.7), when a forecast is published. */
 	forecast: ForecastCount[] | null;
+	/** True when the forecast comes from a nearby land node (the model has sea at this one). */
+	forecastMoved: boolean;
 }
+
+/** How many 0.25° forecast nodes away a coastal place may take its forecast from. */
+export const FORECAST_NEAREST_LAND = 2;
 
 export class DataSource {
 	#tiles = new LruCache<string, Promise<PointTile>>(32);
@@ -167,10 +172,17 @@ export class DataSource {
 		}
 		const centre = cellCentre(cell);
 		let forecast: ForecastCount[] | null = null;
+		let forecastMoved = false;
 		const fg = status === 'ok' ? this.forecastGrid() : null;
 		if (fg) {
 			try {
-				forecast = countsAt(await fg, centre.lon, centre.lat);
+				// 2 nodes = 0.5°: enough for coasts and lake shores the model counts as water
+				({ counts: forecast, moved: forecastMoved } = forecastAt(
+					await fg,
+					centre.lon,
+					centre.lat,
+					FORECAST_NEAREST_LAND
+				));
 			} catch {
 				forecast = null; // the forecast is optional; the panel just omits it
 			}
@@ -183,7 +195,8 @@ export class DataSource {
 			history: status === 'ok' ? history : null,
 			projection,
 			moved,
-			forecast
+			forecast,
+			forecastMoved
 		};
 	}
 }

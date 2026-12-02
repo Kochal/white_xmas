@@ -150,5 +150,21 @@ describe('DataSource forecast (contract v1.7)', () => {
 		expect(ds.manifest.forecast?.status).toBe('ok');
 		const r = await ds.lookup(11.58, 48.14);
 		expect(r.forecast).toEqual([{ definition: 'christmas_day', threshold: 'default', count: 31 }]);
+		expect(r.forecastMoved).toBe(false);
+	});
+
+	it('uses the nearest forecast land node when the model has sea at a coastal place', async () => {
+		const grid = new Uint8Array(1440 * 721).fill(255);
+		grid[168 * 1440 + 768] = 12; // two nodes east of Munich's node
+		const { fetchFn } = server({
+			'/d/manifest.json': manifest,
+			'/d/forecast/forecast.json': forecastDoc,
+			'/d/forecast/grid.bin.gz?v=2026-12-12T00%3A00%3A00Z': grid,
+			...points
+		});
+		const ds = await DataSource.open('/d', fetchFn);
+		const r = await ds.lookup(11.58, 48.14);
+		expect(r.forecast?.[0].count).toBe(12);
+		expect(r.forecastMoved).toBe(true);
 	});
 });

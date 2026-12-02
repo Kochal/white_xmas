@@ -71,7 +71,13 @@ jobs:
         run: |
           set -euo pipefail
           new="$RUNNER_TEMP/web/forecast/forecast.json"
-          key() { jq -r '[.status, .run.time, (.layers | length)] | join(" ")' "$1"; }
+          # While pending, only the dates the forecast comes on matter (each new run would
+          # otherwise redeploy the site twice a day for nothing); once it is ok, every run.
+          key() {
+            jq -r 'if .status == "pending"
+                     then [.status, (.available_from | to_entries | sort_by(.key) | map("\(.key)=\(.value)") | join(","))]
+                     else [.status, .run.time, (.layers | length)] end | join(" ")' "$1"
+          }
           echo "this build: $(key "$new")"
           old_key=""
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then

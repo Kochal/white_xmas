@@ -169,7 +169,13 @@ days ahead. It is refreshed with every new run, twice a day.
   Day with the run of 11 December 00 UTC, the three-day rules and snow falling with the run of
   12 December 00 UTC (each online about 9 hours later). Until then the tab says when, and shows
   no numbers. From Christmas Eve on, the forecast stays on the run of 24 December 00 UTC, the last
-  one that covers all three days.
+  one that covers all three days; the site calls it the final forecast.
+- **Coasts and lakes.** The forecast model counts a 0.25° cell as sea when less than half of it is
+  land, which takes in places such as Tallinn, Edinburgh or Duluth. There the place panel uses the
+  nearest land cell of the forecast within two cells (about 50 km) and says so.
+- **Glaciers.** On ice sheets and glaciers the model keeps metres of snow water (it caps at 10 m),
+  so every run is white. As in the history maps, cells where the median run holds at least 5 m of
+  snow water are greyed out on the snow-depth maps.
 
 Read it with care:
 
@@ -180,8 +186,11 @@ Read it with care:
   cities matched an independent reading of the same ensemble (Open-Meteo) within one or two runs,
   which checks the processing, not the model.
 - **Ten to fifteen days ahead, skill is modest.** At that range a forecast is only a little better
-  than the usual odds; it sharpens as Christmas gets closer. That is why the map shows the share
-  of runs and the normal side by side, not a yes or no.
+  than the usual odds; it sharpens as Christmas gets closer, and the site says how many days ahead
+  the shown run looks. That is why the map shows the share of runs and the normal side by side,
+  not a yes or no.
+- **Snow falling counts UTC days**, like the history: in East Asia or on the Pacific coast of
+  North America a "25 December" is shifted by 8 or 9 hours from the local day.
 - **No forecast before about 11 December.** Longer-range forecasts (ECMWF's 46-day ensemble) are
   not published as open data, so the site shows nothing rather than a guess.
 

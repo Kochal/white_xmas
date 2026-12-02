@@ -3,7 +3,7 @@
 	import { goto } from '$app/navigation';
 	import { DATA_BASE } from '#lib/config.ts';
 	import type { Layer, Manifest } from '#lib/data/manifest.ts';
-	import { dayLabel, runLabel } from '#lib/data/forecast.ts';
+	import { dayLabel, leadNote, runLabel } from '#lib/data/forecast.ts';
 	import type { Place } from '#lib/data/places.ts';
 	import type { CellLookup, DataSource } from '#lib/data/source.ts';
 	import { getDataSource } from '#lib/data/client.ts';
@@ -91,7 +91,11 @@
 	const tabOf = (k: TabKind): TabKind =>
 		isFuture(k) ? 'projection' : isForecast(k) ? 'forecast' : k;
 	const forecast = $derived(manifest?.forecast ?? null);
-	const fcModes = $derived(manifest ? forecastModes(manifest, selection.period) : []);
+	const fcModes = $derived(
+		manifest
+			? forecastModes(manifest, selection.period, selection.definition, selection.threshold)
+			: []
+	);
 	const fcNormalLabel = $derived(
 		manifest?.windows.find((w) => w.id === forecast?.normal_window)?.label ?? 'normal'
 	);
@@ -103,15 +107,15 @@
 		const from = forecast.available_from[fcRule];
 		if (!from) return '';
 		const what = selection.period === 'snowfall' ? 'snow falling on Dec 24–26' : definition?.short;
-		return `The forecast for ${what} comes on ${dayLabel(from)}, when Christmas is within the ECMWF ensemble's 15-day range. The newest run (${runLabel(forecast).replace('ECMWF run ', '')}) reaches ${dayLabel(forecast.run.reaches)}.`;
+		return `The forecast for ${what} comes on ${dayLabel(from)}, when Christmas is within the ECMWF ensemble's 15-day range.`;
 	});
 	const fcNote = $derived.by(() => {
 		if (!forecast || selection.kind !== 'forecast' || fcPending) return '';
 		const n = forecast.run.members ?? 0;
 		const base = `${runLabel(forecast)}, ${n} ensemble runs.`;
 		return selection.period === 'snowfall'
-			? `${base} At least ${forecast.snowfall?.amount_mm_we ?? 1} mm water equivalent (about 1 cm of fresh snow) on at least one of Dec 24–26: a different question from snow on the ground.`
-			: `${base} Model snow depth, not ERA5-Land; 10–15 days ahead it is only a little better than the usual odds.`;
+			? `${base} At least ${forecast.snowfall?.amount_mm_we ?? 1} mm water equivalent (about 1 cm of fresh snow) on at least one of Dec 24–26, in UTC days: a different question from snow on the ground. ${leadNote(forecast)}`
+			: `${base} Model snow depth, not ERA5-Land. ${leadNote(forecast)}`;
 	});
 	const levelNote = $derived(
 		manifest && isFuture(selection.kind) ? warmingLevelNote(manifest, selection.period) : ''
@@ -145,7 +149,7 @@
 	const legendSubtitle = $derived.by(() => {
 		if (!definition) return '';
 		if (isForecast(selection.kind) && selection.period === 'snowfall')
-			return 'Dec 24–26 · ≥ 1 mm water equivalent';
+			return 'Dec 24–26 (UTC days) · ≥ 1 mm water equivalent';
 		const period = isForecast(selection.kind)
 			? selection.kind === 'forecast' && forecast
 				? runLabel(forecast)

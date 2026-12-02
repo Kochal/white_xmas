@@ -73,7 +73,7 @@
 				return `Projected change in percentage points (pp) compared with today${baselineLabel ? ` (${baselineLabel})` : ''}.`;
 			case 'forecast':
 				return snowfall
-					? `Share of the ${members} ECMWF ensemble runs with at least 1 mm water equivalent of snowfall (about 1 cm of fresh snow) on at least one day.`
+					? `Share of the ${members} ECMWF ensemble runs with at least 1 mm water equivalent of snowfall (about 1 cm of fresh snow) on at least one of Dec 24–26, counted in UTC days.`
 					: `Share of the ${members} ECMWF ensemble runs with at least ${threshold?.cm ?? ''} cm of snow on the ground (model snow depth).`;
 		}
 	});
@@ -135,7 +135,7 @@
 					of change
 				</li>
 			{/if}
-			{#if glaciers && layer.kind !== 'forecast'}
+			{#if glaciers}
 				<li><span class="swatch glacier"></span> Glacier: snow every year, not coloured</li>
 			{/if}
 			<li><span class="swatch none"></span> No colour: ocean or no data</li>

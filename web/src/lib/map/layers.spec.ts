@@ -319,7 +319,10 @@ describe('forecast (contract v1.7)', () => {
 			'depth',
 			'snowfall'
 		]);
-		expect(forecastModes(m, 'depth')).toEqual(['forecast', 'forecast_normal']);
+		expect(forecastModes(m, 'depth', 'christmas_day', 'default')).toEqual([
+			'forecast',
+			'forecast_normal'
+		]);
 	});
 
 	it('resolves the forecast layer of the rule and threshold, and snowfall for any rule', () => {
@@ -339,7 +342,17 @@ describe('forecast (contract v1.7)', () => {
 		expect(sel.kind).toBe('forecast_normal');
 		expect(resolveLayer(m, sel)?.id).toBe('p2'); // probability, christmas_day, 1996_2025
 		// no snowfall normal in this manifest
-		expect(forecastModes(m, 'snowfall')).toEqual(['forecast']);
+		expect(forecastModes(m, 'snowfall', 'christmas_day', 'default')).toEqual(['forecast']);
+	});
+
+	it('offers the normal only where the rule and threshold have a normal layer', () => {
+		const m = withForecast(manifest(), forecast('ok'));
+		// e.g. the raw 1 cm threshold has a normal map for Christmas Day only
+		expect(forecastModes(m, 'depth', 'all_three_days', 'raw')).toEqual(['forecast']);
+		expect(forecastModes(m, 'depth', 'all_three_days', 'default')).toEqual([
+			'forecast',
+			'forecast_normal'
+		]);
 	});
 
 	it('keeps the Forecast tab while it is pending, with no layer to draw', () => {

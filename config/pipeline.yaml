@@ -121,6 +121,8 @@ forecast:
   # "Snow falling" rule (D-2): ENS snowfall (sf, m water equivalent) of at least this much on at
   # least one of the days, 00-24 UTC. 1 mm water equivalent is about 1 cm of fresh snow.
   snowfall_mm_we: 1.0
+  # model snow of at least this much water (m) marks an ice sheet or glacier: greyed out
+  glacier_sd_m_we: 5.0
 
 # Station check (`whitexmas stations`): GHCN-Daily snow depth (SNWD) on 25 December against the
 # cube cell of each station (contract rounding), to calibrate threshold_cm. Northern Hemisphere

@@ -152,15 +152,56 @@ export interface ForecastCount extends ForecastBand {
 	count: number | null;
 }
 
-/** Member counts of every band at the grid cell nearest to a coordinate. */
-export function countsAt(g: ForecastGrid, lon: number, lat: number): ForecastCount[] {
-	const { nx, ny, res, lon0, lat0, nodata, bands } = g.info;
+function nodeOf(g: ForecastGrid, lon: number, lat: number): { i: number; j: number } {
+	const { nx, ny, res, lon0, lat0 } = g.info;
 	const j = Math.min(ny - 1, Math.max(0, Math.round((lat0 - lat) / res)));
 	const i = (((Math.round((lon - lon0) / res) % nx) + nx) % nx) | 0;
+	return { i, j };
+}
+
+function countsAtNode(g: ForecastGrid, i: number, j: number): ForecastCount[] {
+	const { nx, ny, nodata, bands } = g.info;
 	return bands.map((b, k) => {
 		const v = g.bytes[(k * ny + j) * nx + i];
 		return { ...b, count: v === nodata ? null : v };
 	});
+}
+
+/** Member counts of every band at the grid node nearest to a coordinate. */
+export function countsAt(g: ForecastGrid, lon: number, lat: number): ForecastCount[] {
+	const { i, j } = nodeOf(g, lon, lat);
+	return countsAtNode(g, i, j);
+}
+
+export interface ForecastAt {
+	counts: ForecastCount[];
+	/** True when a neighbouring land node was used because the model has sea at the nearest one. */
+	moved: boolean;
+}
+
+/**
+ * Member counts at the nearest node; when the forecast model has sea there (coasts and big
+ * lakes, where its land fraction is under a half), the nearest land node within
+ * `nearestLand` nodes instead, like the ERA5-Land lookup does for coastal places.
+ */
+export function forecastAt(g: ForecastGrid, lon: number, lat: number, nearestLand = 0): ForecastAt {
+	const { nx, ny, nodata } = g.info;
+	const { i, j } = nodeOf(g, lon, lat);
+	const here = countsAtNode(g, i, j);
+	const isLand = (ii: number, jj: number) => g.bytes[jj * nx + ii] !== nodata; // band 0
+	if (isLand(i, j) || nearestLand <= 0) return { counts: here, moved: false };
+	let best: { i: number; j: number; d: number } | null = null;
+	for (let dj = -nearestLand; dj <= nearestLand; dj++)
+		for (let di = -nearestLand; di <= nearestLand; di++) {
+			const jj = j + dj;
+			if (jj < 0 || jj >= ny) continue;
+			const ii = (i + di + nx) % nx;
+			const d = di * di + dj * dj;
+			if (d > 0 && (!best || d < best.d) && isLand(ii, jj)) best = { i: ii, j: jj, d };
+		}
+	return best
+		? { counts: countsAtNode(g, best.i, best.j), moved: true }
+		: { counts: here, moved: false };
 }
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -179,4 +220,29 @@ export function runLabel(f: Forecast): string {
 /** "31 of 50 runs (62%)" */
 export function forecastSummary(count: number, members: number): string {
 	return `${count} of ${members} runs (${Math.round((100 * count) / members)}%)`;
+}
+
+const DAY_MS = 86_400_000;
+
+/**
+ * How much to trust the forecast, from how far ahead the run looks: "12–14 days ahead, …",
+ * or, from the frozen Christmas Eve run on, "Final forecast (run 24 Dec, 00 UTC) …".
+ */
+export function leadNote(f: Forecast, now: Date = new Date()): string {
+	const run = Date.parse(f.run.time);
+	const first = Date.parse(`${f.days[0]}T00:00:00Z`);
+	const last = Date.parse(`${f.days[f.days.length - 1]}T00:00:00Z`);
+	if (!Number.isFinite(run) || !Number.isFinite(first) || !Number.isFinite(last)) return '';
+	const runName = `run ${dayLabel(f.run.time)}, ${f.run.time.slice(11, 13)} UTC`;
+	if (run >= first) {
+		return now.getTime() >= last + DAY_MS
+			? `Final forecast (${runName}); Christmas is over.`
+			: `Final forecast (${runName}), made on Christmas Eve.`;
+	}
+	const a = Math.floor((first - run) / DAY_MS);
+	const b = Math.floor((last - run) / DAY_MS);
+	const ahead = a === b ? `${a} days ahead` : `${a}–${b} days ahead`;
+	if (a >= 10) return `${ahead}, a forecast is only a little better than the usual odds.`;
+	if (a >= 5) return `${ahead}, a forecast shifts the odds but can still change a lot.`;
+	return `${ahead}, the forecast is fairly firm, though model snow can differ from what you see.`;
 }

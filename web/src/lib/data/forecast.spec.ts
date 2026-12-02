@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
 	countsAt,
+	forecastAt,
 	dayLabel,
 	decodeForecastGrid,
 	forecastSummary,
+	leadNote,
 	loadForecast,
 	parseForecast,
 	runLabel,
@@ -134,6 +136,27 @@ describe('grid lookup', () => {
 		const g = decodeForecastGrid(bytes, f.grid!);
 		expect(countsAt(g, -170, 80).every((b) => b.count === null)).toBe(true);
 	});
+	it('falls back to the nearest land node within the radius on a coast', () => {
+		const f = parseForecast(okForecast())!;
+		const g = decodeForecastGrid(bytes, f.grid!);
+		// lon -90, lat 0 is sea; lon 0 lat 0 (one node east) is land
+		const near = forecastAt(g, -80, 5, 1);
+		expect(near.moved).toBe(true);
+		expect(near.counts[0].count).toBe(31);
+		expect(forecastAt(g, -80, 5, 0)).toEqual({
+			counts: countsAt(g, -80, 5),
+			moved: false
+		});
+		// nothing on land within reach: stays at sea, not moved
+		const far = forecastAt(g, -170, 80, 1);
+		expect(far.moved).toBe(false);
+		expect(far.counts.every((b) => b.count === null)).toBe(true);
+	});
+	it('does not move when the nearest node is land', () => {
+		const f = parseForecast(okForecast())!;
+		const g = decodeForecastGrid(bytes, f.grid!);
+		expect(forecastAt(g, 10, 20, 2).moved).toBe(false);
+	});
 	it('rejects a grid of the wrong size', () => {
 		const f = parseForecast(okForecast())!;
 		expect(() => decodeForecastGrid(new Uint8Array(5), f.grid!)).toThrow();
@@ -150,5 +173,35 @@ describe('labels', () => {
 	it('summarises a count with the share', () => {
 		expect(forecastSummary(31, 50)).toBe('31 of 50 runs (62%)');
 		expect(forecastSummary(0, 50)).toBe('0 of 50 runs (0%)');
+	});
+});
+
+describe('leadNote', () => {
+	const at = (run: string) => ({
+		...parseForecast(okForecast())!,
+		run: { ...parseForecast(okForecast())!.run, time: run }
+	});
+	it('says a forecast 12-14 days ahead is only a little better than the usual odds', () => {
+		expect(leadNote(at('2026-12-12T00:00:00Z'), new Date('2026-12-12T10:00:00Z'))).toBe(
+			'12–14 days ahead, a forecast is only a little better than the usual odds.'
+		);
+	});
+	it('is firmer a few days ahead', () => {
+		expect(leadNote(at('2026-12-21T00:00:00Z'), new Date('2026-12-21T10:00:00Z'))).toMatch(
+			/^3–5 days ahead/
+		);
+		expect(leadNote(at('2026-12-17T12:00:00Z'), new Date('2026-12-18T10:00:00Z'))).toMatch(
+			/^6–8 days ahead/
+		);
+	});
+	it('says final forecast once Christmas is over', () => {
+		expect(leadNote(at('2026-12-24T00:00:00Z'), new Date('2026-12-28T10:00:00Z'))).toBe(
+			'Final forecast (run 24 Dec, 00 UTC); Christmas is over.'
+		);
+	});
+	it('during Christmas, names the run as the final one', () => {
+		expect(leadNote(at('2026-12-24T00:00:00Z'), new Date('2026-12-25T10:00:00Z'))).toMatch(
+			/^Final forecast \(run 24 Dec, 00 UTC\), made on Christmas Eve\.$/
+		);
 	});
 });

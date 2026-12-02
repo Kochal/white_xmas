@@ -14,6 +14,7 @@ N_MEMBERS = 50
 SNOWY = (10, 20)  # (row, col): 65° N, 130° W; 30 of 50 members have 10 cm, the rest none
 THIN = (10, 21)  # 3 cm in every member: white at 1 cm, green at 5 cm
 SEA = (40, 0)
+ICE = (70, 50)  # ice sheet: the model holds 10 m w.e. of snow there
 
 
 class FakeSource:
@@ -33,6 +34,7 @@ class FakeSource:
             sd = np.zeros((NY, NX), "float32")
             sd[SNOWY] = 0.04 if m <= 30 else 0.0  # 10 cm at 400 kg/m3
             sd[THIN] = 0.012  # 3 cm
+            sd[ICE] = 10.0
             rsn = np.full((NY, NX), 400.0, "float32")
             lsm = np.ones((NY, NX), "float32")
             lsm[SEA] = 0.0
@@ -126,3 +128,23 @@ def test_grid_file_is_small_and_gzipped(fcfg, tmp_path):
     f = load(tmp_path)
     raw = gzip.decompress((tmp_path / f["grid"]["url"]).read_bytes())
     assert len(raw) == 7 * NY * NX  # 3 rules x 2 thresholds + snowfall
+
+
+def test_glacier_cells_are_greyed_out_in_the_snow_depth_layers(fcfg, tmp_path, monkeypatch):
+    from whitexmas.export import tiles
+
+    seen = []
+    real = tiles.LayerGrid.build
+
+    def spy(values, cmap, glacier=None, hatch=None):
+        seen.append(None if glacier is None else glacier.copy())
+        return real(values, cmap, glacier, hatch)
+
+    monkeypatch.setattr(tiles.LayerGrid, "build", staticmethod(spy))
+    build_forecast(fcfg, FakeSource(datetime(2026, 12, 12, 0, tzinfo=UTC)), tmp_path,
+                   now=datetime(2026, 12, 12, 9, tzinfo=UTC))  # fmt: skip
+    f = load(tmp_path)
+    n_depth = len(f["layers"])
+    depth_masks, snowfall_masks = seen[:n_depth], seen[n_depth:]
+    assert all(g is not None and g[ICE] and g.sum() == 1 for g in depth_masks)
+    assert snowfall_masks == [None]  # snow falling on a glacier is still worth showing

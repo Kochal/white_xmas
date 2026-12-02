@@ -75,6 +75,7 @@ def settings(cfg: Config, now: datetime) -> dict:
         "land_fraction": float(fc.get("land_fraction", 0.5)),
         "maxzoom": int(fc.get("tile_maxzoom", 5)),
         "snowfall_mm_we": float(fc.get("snowfall_mm_we", 1.0)),
+        "glacier_sd_m_we": float(fc.get("glacier_sd_m_we", 5.0)),
     }
 
 
@@ -137,7 +138,7 @@ def build_forecast(cfg: Config, source: Source, web_out: Path, now: datetime | N
             day_of.update({x: k for x in st})
     n_inst = {k: sum(1 for v in day_of.values() if v == k) for k in set(day_of.values())}
     sf_set = set(sf_steps or [])
-    depth = land = sf_prev = snowy = None
+    depth = land = sf_prev = snowy = glacier = None
     acc: dict[int, np.ndarray] = {}  # day -> sum of per-instant depth in m, (member, lat, lon)
     members: list[int] = []
     amount = s["snowfall_mm_we"] / 1000.0
@@ -157,6 +158,11 @@ def build_forecast(cfg: Config, source: Source, web_out: Path, now: datetime | N
             sf_prev = sf
         if step in day_of:
             k = day_of[step]
+            if glacier is None:
+                # ice sheets and glaciers: the model keeps metres of snow water there (it caps
+                # at 10 m), so every run is "white"; grey them out like the ERA5-Land layers do
+                sd_med = np.median(np.stack([f[("sd", m)] for m in members]), axis=0)
+                glacier = sd_med >= s["glacier_sd_m_we"]
             inst_m = np.stack(
                 [instant_depth_m(f[("sd", m)], f[("rsn", m)]).astype("float32") for m in members]
             )
@@ -175,7 +181,7 @@ def build_forecast(cfg: Config, source: Source, web_out: Path, now: datetime | N
     bands: list[dict] = []
     counts: list[np.ndarray] = []
 
-    def add(c: np.ndarray, lid: str, d: str, tid: str | None) -> dict:
+    def add(c: np.ndarray, lid: str, d: str, tid: str | None, ice: np.ndarray | None) -> dict:
         c = c.astype("uint8")
         c[~land] = NO_DATA
         counts.append(c)
@@ -186,7 +192,7 @@ def build_forecast(cfg: Config, source: Source, web_out: Path, now: datetime | N
         }  # fmt: skip
         write_pmtiles(
             tiles_dir / f"{lid}.pmtiles",
-            LayerGrid.build(np.where(land, 100.0 * c / n, np.nan), "probability"),
+            LayerGrid.build(np.where(land, 100.0 * c / n, np.nan), "probability", ice),
             maxzoom=s["maxzoom"],
             metadata=meta,
             quality=int(cfg.export.get("webp_quality", 50)),
@@ -202,15 +208,16 @@ def build_forecast(cfg: Config, source: Source, web_out: Path, now: datetime | N
     for d in covered:
         for t in cfg.thresholds:
             c = member_counts(depth, d, t["cm"])
-            doc["layers"].append(add(c, layer_id(d, t), d, t["id"]))
+            doc["layers"].append(add(c, layer_id(d, t), d, t["id"], glacier & land))
     if snowy is not None:
         doc["snowfall"] = {
             "rule": "any_day",
             "amount_mm_we": s["snowfall_mm_we"],
-            "layer": add(snowy.sum(axis=0), "forecast__snowfall", "snowfall", None),
+            "layer": add(snowy.sum(axis=0), "forecast__snowfall", "snowfall", None, None),
         }
     (out / "grid.bin.gz").write_bytes(gzip.compress(np.stack(counts).tobytes(), 9, mtime=0))
     doc["run"]["members"] = n
+    doc["glacier_sd_m_we"] = s["glacier_sd_m_we"]
     doc["grid"] = {
         "url": "forecast/grid.bin.gz", "format": GRID_FORMAT, "res": res, "nx": nx, "ny": ny,
         "lon0": -180.0, "lat0": 90.0, "nodata": NO_DATA, "bands": bands,

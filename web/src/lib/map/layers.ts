@@ -88,13 +88,16 @@ function normalLayer(m: Manifest, variable: string, definition: string, threshol
 	);
 }
 
-/** Forecast views for a variable: the forecast, and the normal when the data has one. */
-export function forecastModes(m: Manifest, variable: string): ForecastMode[] {
+/** Forecast views for a variable: the forecast, and the normal when the data has one for this
+ * rule and threshold (the raw threshold, say, may have a normal map for Christmas Day only). */
+export function forecastModes(
+	m: Manifest,
+	variable: string,
+	definition: string,
+	threshold: string
+): ForecastMode[] {
 	if (!m.forecast) return [];
-	const hasNormal =
-		variable === 'snowfall'
-			? !!normalLayer(m, 'snowfall', '', '')
-			: m.layers.some((l) => l.kind === 'probability' && l.window === m.forecast?.normal_window);
+	const hasNormal = !!normalLayer(m, variable, definition, threshold);
 	return hasNormal ? ['forecast', 'forecast_normal'] : ['forecast'];
 }
 
@@ -188,7 +191,11 @@ export function periodOptions(
 				'snowfall' in f.available_from
 		);
 		return vars
-			.filter((v) => kind === 'forecast' || forecastModes(m, v).includes('forecast_normal'))
+			.filter(
+				(v) =>
+					kind === 'forecast' ||
+					forecastModes(m, v, definition, threshold).includes('forecast_normal')
+			)
 			.map((v) => ({ value: v, label: FORECAST_VARIABLE_LABELS[v] }));
 	}
 	const layers = m.layers.filter((l) => l.kind === kind && matches(l, definition, threshold));
@@ -240,7 +247,12 @@ export function normalizeSelection(m: Manifest, partial: Partial<Selection>): Se
 	const modes = futureModes(m, definition, threshold);
 	let kind: TabKind;
 	if (partial.kind && isForecast(partial.kind) && m.forecast) {
-		const fm = forecastModes(m, partial.period === 'snowfall' ? 'snowfall' : 'depth');
+		const fm = forecastModes(
+			m,
+			partial.period === 'snowfall' ? 'snowfall' : 'depth',
+			definition,
+			threshold
+		);
 		kind = fm.includes(partial.kind) ? partial.kind : 'forecast';
 	} else if (partial.kind && isFuture(partial.kind) && modes.length) {
 		kind = modes.includes(partial.kind) ? partial.kind : modes[0];
