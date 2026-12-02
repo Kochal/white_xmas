@@ -95,6 +95,9 @@ glacier:
   require_always_white: true
 
 export:
+  # data version = <last_year>.<build_counter>: 2025.1 was the first release; 2025.2 adds the
+  # "Snow falling" normal (contract v1.8).
+  build_counter: 2
   tile_maxzoom: 6
   tile_size: 256
   # Lossless WebP: blocky few-colour tiles compress ~5x better than lossy q90, and colours
