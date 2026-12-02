@@ -6,7 +6,8 @@ Writes into ``web_out/forecast/``:
   date each not-yet-covered rule comes into range, and the grid description;
 - ``tiles/forecast__<definition>[__<threshold>].pmtiles``: share of members with snow, in %;
 - ``grid.bin.gz``: member counts per cell, uint8 ``[band][lat][lon]`` on the 0.25° grid,
-  255 = no data (sea), bands in the order of ``grid.bands``.
+  255 = no data (sea), bands in the order of ``grid.bands``; a last band ``glacier`` holds 1 on
+  the model's glaciers and ice sheets, 0 elsewhere on land.
 
 Nothing else in the web data changes, so the daily refresh needs neither ERA5-Land nor CDS.
 """
@@ -42,6 +43,8 @@ log = logging.getLogger(__name__)
 
 FORMAT = "wx-forecast-v1"
 GRID_FORMAT = "wx-fcgrid-v1"
+# grid band (not a layer): 1 where the model holds a glacier or ice sheet, 0 elsewhere on land
+GLACIER_BAND = "glacier"
 NO_DATA = 255
 ATTRIBUTION = "Forecast: ECMWF open data (IFS ensemble), CC BY 4.0."
 PUBLISH_DELAY_H = 9  # an ENS run's last step is online about 8-9 h after its start
@@ -74,7 +77,7 @@ def settings(cfg: Config, now: datetime) -> dict:
         "normal_window": str(fc.get("normal_window", cfg.change_pair[1])),
         "land_fraction": float(fc.get("land_fraction", 0.5)),
         "maxzoom": int(fc.get("tile_maxzoom", 5)),
-        "snowfall_mm_we": float(fc.get("snowfall_mm_we", 1.0)),
+        "snowfall_mm_we": float(fc.get("snowfall_mm_we", 2.0)),
         "glacier_sd_m_we": float(fc.get("glacier_sd_m_we", 5.0)),
     }
 
@@ -215,6 +218,12 @@ def build_forecast(cfg: Config, source: Source, web_out: Path, now: datetime | N
             "amount_mm_we": s["snowfall_mm_we"],
             "layer": add(snowy.sum(axis=0), "forecast__snowfall", "snowfall", None, None),
         }
+    if glacier is not None and covered:
+        # the model's glaciers, so the place panel can say so instead of "50 of 50 runs"
+        g = glacier.astype("uint8")
+        g[~land] = NO_DATA
+        counts.append(g)
+        bands.append({"definition": GLACIER_BAND, "threshold": None})
     (out / "grid.bin.gz").write_bytes(gzip.compress(np.stack(counts).tobytes(), 9, mtime=0))
     doc["run"]["members"] = n
     doc["glacier_sd_m_we"] = s["glacier_sd_m_we"]

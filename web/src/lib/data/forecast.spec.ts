@@ -181,27 +181,44 @@ describe('leadNote', () => {
 		...parseForecast(okForecast())!,
 		run: { ...parseForecast(okForecast())!.run, time: run }
 	});
-	it('says a forecast 12-14 days ahead is only a little better than the usual odds', () => {
-		expect(leadNote(at('2026-12-12T00:00:00Z'), new Date('2026-12-12T10:00:00Z'))).toBe(
-			'12–14 days ahead, a forecast is only a little better than the usual odds.'
+	const now = (t: string) => new Date(t);
+	it('counts each rule to the last hour it needs on its own days', () => {
+		const run = at('2026-12-12T00:00:00Z');
+		const t = now('2026-12-12T10:00:00Z');
+		// Christmas Day: 25 Dec 18 UTC is 13.75 days after the run
+		expect(leadNote(run, 'christmas_day', t)).toBe(
+			'13 days ahead, a forecast is only a little better than the usual odds.'
 		);
+		// three days: 24 Dec 18 UTC to 26 Dec 18 UTC
+		expect(leadNote(run, 'any_day', t)).toMatch(/^12–14 days ahead/);
+		// snowfall totals need 00 UTC of the next day: 25 Dec 00 UTC to 27 Dec 00 UTC
+		expect(leadNote(run, 'snowfall', t)).toMatch(/^13–15 days ahead/);
+	});
+	it('does not say 0 days for the last runs before Christmas Eve', () => {
+		const run = at('2026-12-23T12:00:00Z');
+		const t = now('2026-12-23T22:00:00Z');
+		expect(leadNote(run, 'all_three_days', t)).toBe(
+			'1–3 days ahead, the forecast is fairly firm, though model snow can differ from what you see.'
+		);
+		expect(leadNote(run, 'christmas_day', t)).toMatch(/^2 days ahead/);
+		expect(leadNote(run, 'snowfall', t)).toMatch(/^1–3 days ahead/);
 	});
 	it('is firmer a few days ahead', () => {
-		expect(leadNote(at('2026-12-21T00:00:00Z'), new Date('2026-12-21T10:00:00Z'))).toMatch(
+		expect(leadNote(at('2026-12-21T00:00:00Z'), 'any_day', now('2026-12-21T10:00:00Z'))).toMatch(
 			/^3–5 days ahead/
 		);
-		expect(leadNote(at('2026-12-17T12:00:00Z'), new Date('2026-12-18T10:00:00Z'))).toMatch(
-			/^6–8 days ahead/
+		expect(leadNote(at('2026-12-17T12:00:00Z'), 'any_day', now('2026-12-18T10:00:00Z'))).toMatch(
+			/^7–9 days ahead/
 		);
 	});
 	it('says final forecast once Christmas is over', () => {
-		expect(leadNote(at('2026-12-24T00:00:00Z'), new Date('2026-12-28T10:00:00Z'))).toBe(
+		expect(leadNote(at('2026-12-24T00:00:00Z'), 'any_day', new Date('2026-12-28T10:00:00Z'))).toBe(
 			'Final forecast (run 24 Dec, 00 UTC); Christmas is over.'
 		);
 	});
 	it('during Christmas, names the run as the final one', () => {
-		expect(leadNote(at('2026-12-24T00:00:00Z'), new Date('2026-12-25T10:00:00Z'))).toMatch(
-			/^Final forecast \(run 24 Dec, 00 UTC\), made on Christmas Eve\.$/
-		);
+		expect(
+			leadNote(at('2026-12-24T00:00:00Z'), 'any_day', new Date('2026-12-25T10:00:00Z'))
+		).toMatch(/^Final forecast \(run 24 Dec, 00 UTC\), made on Christmas Eve\.$/);
 	});
 });

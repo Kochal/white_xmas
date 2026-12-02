@@ -26,6 +26,9 @@ export function fakeCount(lon, lat, rule, cm) {
  * @param {(id: string, grid: unknown, cmap: string, dir: string) => string} o.writeLayer
  * @param {(lon: number, lat: number) => boolean} o.isLand whether the 0.1° fixture cell is land
  */
+/** Fixture glacier: the Aletsch area in the Alps, where the model's snow never melts. */
+const fakeGlacier = (lon, lat) => lat >= 46.25 && lat <= 46.75 && lon >= 7.75 && lon <= 8.25;
+
 export function writeFakeForecast({ out, mode, thresholds, grid, writeLayer, isLand }) {
 	const ok = mode === 'ok';
 	mkdirSync(path.join(out, 'forecast', 'tiles'), { recursive: true });
@@ -76,9 +79,10 @@ export function writeFakeForecast({ out, mode, thresholds, grid, writeLayer, isL
 			for (const t of thresholds) layers.push(add(`forecast__${d}${t.suffix}`, d, t.id));
 		doc.snowfall = {
 			rule: 'any_day',
-			amount_mm_we: 1,
+			amount_mm_we: 2,
 			layer: add('forecast__snowfall', 'snowfall', null)
 		};
+		bands.push({ definition: 'glacier', threshold: null });
 		const bytes = new Uint8Array(bands.length * FC_NX * FC_NY).fill(255);
 		for (let j = 0; j < FC_NY; j++)
 			for (let i = 0; i < FC_NX; i++) {
@@ -87,7 +91,12 @@ export function writeFakeForecast({ out, mode, thresholds, grid, writeLayer, isL
 				if (!isLand(lon, lat)) continue;
 				bands.forEach((b, n) => {
 					const cm = b.threshold ? cmOf(b.threshold) : 1;
-					bytes[(n * FC_NY + j) * FC_NX + i] = fakeCount(lon, lat, b.definition, cm);
+					bytes[(n * FC_NY + j) * FC_NX + i] =
+						b.definition === 'glacier'
+							? Number(fakeGlacier(lon, lat))
+							: fakeGlacier(lon, lat) && b.definition !== 'snowfall'
+								? MEMBERS
+								: fakeCount(lon, lat, b.definition, cm);
 				});
 			}
 		writeFileSync(path.join(out, 'forecast', 'grid.bin.gz'), gzipSync(bytes, { level: 9 }));

@@ -120,6 +120,18 @@
 		lookup?.forecast?.find((b) => b.definition === d && b.threshold === t) ?? null;
 	const fcDepth = $derived(fcCount(definition.id, threshold.id));
 	const fcSnow = $derived(fcCount('snowfall', null));
+	/** The "Snow falling" normal here (contract v1.8), with its own amount from the bundle. */
+	const sfNormal = $derived(
+		lookup?.snowfallNormal != null && manifest.snowfall
+			? {
+					pct: lookup.snowfallNormal,
+					mm: manifest.snowfall.amount_mm_we,
+					window: win(manifest.snowfall.window)?.label ?? manifest.snowfall.window
+				}
+			: null
+	);
+	/** The forecast model holds a glacier or ice sheet here: its snow depth says nothing about Christmas. */
+	const fcGlacier = $derived(fcCount('glacier', null)?.count === 1);
 	const fcNormalWin = $derived(win(fc?.normal_window) ?? nowWin);
 	const fcNormal = $derived(
 		history && fcNormalWin ? probability(strip, fcNormalWin.start, fcNormalWin.end) : null
@@ -194,6 +206,11 @@
 							{definition.label}: forecast from {dayLabel(fc.available_from[definition.id])}, when
 							Christmas is within the 15-day forecast range.
 						</p>
+					{:else if fcDepth && fcGlacier}
+						<p data-testid="forecast-depth">
+							Glacier in the forecast model: it keeps metres of snow here all year, so every run
+							counts as white and says nothing about Christmas.
+						</p>
 					{:else if fcDepth && fcDepth.count !== null}
 						<p data-testid="forecast-depth">
 							<strong>{forecastSummary(fcDepth.count, fcMembers)}</strong>
@@ -212,21 +229,38 @@
 					{#if fc.available_from.snowfall}
 						<p data-testid="forecast-snowfall">
 							Snow falling: forecast from {dayLabel(fc.available_from.snowfall)}.
+							{#if sfNormal}
+								<span class="muted">
+									Usually {sfNormal.pct}% of years have at least {sfNormal.mm} mm water equivalent of
+									snowfall on one of Dec 24–26 ({sfNormal.window}, ERA5-Land).
+								</span>
+							{/if}
 						</p>
 					{:else if fcSnow && fcSnow.count !== null}
 						<p data-testid="forecast-snowfall">
 							Snow falling: <strong>{forecastSummary(fcSnow.count, fcMembers)}</strong>
-							have at least {fc.snowfall?.amount_mm_we ?? 1} mm water equivalent (about 1 cm of fresh
-							snow) on at least one of Dec 24–26 (UTC days){lookup?.forecastMoved
+							have at least {fc.snowfall?.amount_mm_we ?? 2} mm water equivalent of snowfall (matched
+							to about 1 cm of fresh snow at weather stations) on at least one of Dec 24–26 (UTC days){lookup?.forecastMoved
 								? ', at the nearest forecast land cell'
 								: ''}.
+							{#if sfNormal && sfNormal.mm === (fc.snowfall?.amount_mm_we ?? 2)}
+								<span class="muted">Usually {sfNormal.pct}% ({sfNormal.window}, ERA5-Land).</span>
+							{:else if sfNormal}
+								<span class="muted">
+									Usually {sfNormal.pct}% of years have at least {sfNormal.mm} mm ({sfNormal.window},
+									ERA5-Land).
+								</span>
+							{/if}
 						</p>
 					{/if}
 					<p class="muted small">
 						{#if fc.status === 'ok'}{runLabel(fc)}.{/if}
 						Snow depth here comes from the ECMWF forecast model, not ERA5-Land, so it can differ from
 						the history below.
-						{#if fc.status === 'ok'}{leadNote(fc)}{/if}
+						{#if fc.status === 'ok'}{leadNote(
+								fc,
+								selection.period === 'snowfall' ? 'snowfall' : definition.id
+							)}{/if}
 					</p>
 				</section>
 			{/if}

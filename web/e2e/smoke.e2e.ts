@@ -239,6 +239,32 @@ test('forecast: glaciers are greyed out on snow-depth maps, not on snow falling'
 	await expect(page.getByLabel('Legend')).not.toContainText('Glacier');
 });
 
+test('forecast: snow falling sits next to its ERA5-Land normal', async ({ page }) => {
+	test.skip(REAL, 'fixture snowfall normal');
+	await page.goto('/?layer=forecast&period=snowfall&at=48.1374,11.5755&place=Munich');
+	const fc = page.getByTestId('place-panel').getByTestId('panel-forecast');
+	await expect(fc.getByTestId('forecast-snowfall')).toContainText(
+		/Usually \d+% \(1996–2025, ERA5-Land\)/
+	);
+	const layersToggle = page.getByRole('button', { name: 'Map layers' });
+	if (await layersToggle.isVisible()) await layersToggle.click();
+	await page.getByTestId('forecast-modes').getByText('Normal 1996–2025').click();
+	await expect(page).toHaveURL(/layer=forecast_normal/);
+	await expect(page).toHaveURL(/period=snowfall/);
+	await expect(page.getByLabel('Legend')).toContainText('mm water equivalent of snowfall');
+});
+
+test('forecast: on a model glacier the panel says so instead of 50 of 50 runs', async ({
+	page
+}) => {
+	test.skip(REAL, 'fixture forecast');
+	await page.goto('/?layer=forecast&period=depth&at=46.5000,8.0000&place=Aletsch');
+	const fc = page.getByTestId('place-panel').getByTestId('panel-forecast');
+	await expect(fc.getByTestId('forecast-depth')).toContainText('Glacier in the forecast model');
+	await expect(fc.getByTestId('forecast-depth')).not.toContainText('of 50 runs');
+	await expect(fc.getByTestId('forecast-snowfall')).toContainText('of 50 runs');
+});
+
 test('forecast: before Christmas is in range it says when, with no numbers', async ({ page }) => {
 	test.skip(REAL, 'fixture forecast');
 	await page.route('**/forecast/forecast.json', (route) =>
@@ -264,6 +290,29 @@ test('forecast: before Christmas is in range it says when, with no numbers', asy
 	const fc = page.getByTestId('place-panel').getByTestId('panel-forecast');
 	await expect(fc).toContainText('forecast from 11 Dec');
 	await expect(fc).not.toContainText(/of 50 runs/);
+	// the snow-falling normal is there before the forecast is
+	await expect(fc.getByTestId('forecast-snowfall')).toContainText(
+		/forecast from 12 Dec\.\s+Usually \d+% of years have at least 2 mm/
+	);
+});
+
+test('forecast: the normal keeps its own amount when forecast.json uses another', async ({
+	page
+}) => {
+	test.skip(REAL, 'fixture forecast');
+	await page.route('**/forecast/forecast.json', async (route) => {
+		const res = await route.fetch();
+		const json = await res.json();
+		json.snowfall.amount_mm_we = 1;
+		await route.fulfill({ response: res, json });
+	});
+	await page.goto('/?layer=forecast&period=snowfall&at=48.1374,11.5755&place=Munich');
+	const snow = page.getByTestId('place-panel').getByTestId('forecast-snowfall');
+	await expect(snow).toContainText('have at least 1 mm water equivalent');
+	await expect(snow).toContainText(/Usually \d+% of years have at least 2 mm/);
+	await expect(page.getByLabel('Legend')).toContainText('≥ 1 mm water equivalent');
+	await page.goto('/?layer=forecast_normal&period=snowfall');
+	await expect(page.getByLabel('Legend')).toContainText('≥ 2 mm water equivalent');
 });
 
 test('forecast: without forecast.json there is no Forecast tab', async ({ page }) => {

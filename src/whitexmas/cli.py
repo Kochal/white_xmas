@@ -67,13 +67,19 @@ def download(
     years: Annotated[str | None, typer.Option(help="e.g. 1950-1960,2025")] = None,
     parallel: Annotated[int, typer.Option(help="CDS requests in flight")] = 6,
     static_only: bool = False,
+    snowfall: Annotated[
+        bool, typer.Option(help="also ERA5-Land snowfall for the 'Snow falling' normal")
+    ] = False,
+    snowfall_only: bool = False,
     verbose: bool = False,
 ) -> None:
     """Download ERA5-Land daily snow depth (Dec 24-26) and static fields from the CDS."""
     from .download import download_all
 
     cfg, paths = _setup(config, verbose)
-    res = download_all(cfg, paths, _parse_years(years, cfg), parallel, static_only)
+    res = download_all(
+        cfg, paths, _parse_years(years, cfg), parallel, static_only, snowfall, snowfall_only
+    )
     failed = {k: v for k, v in res.items() if v.startswith("failed")}
     typer.echo(f"{len(res) - len(failed)} ok, {len(failed)} failed")
     if failed:
@@ -195,6 +201,21 @@ def stations(config: ConfigOpt = None, verbose: bool = False) -> None:
         f"(bias {cal['stats'][cal['best_cm']]['bias_pp']:+.1f} pp, "
         f"MAE {cal['stats'][cal['best_cm']]['mae_pp']:.1f} pp)"
     )
+
+
+@app.command("stations-snowfall")
+def stations_snowfall(config: ConfigOpt = None, verbose: bool = False) -> None:
+    """Check the 'Snow falling' amount (ERA5-Land snowfall) against station new-snow records."""
+    from .stations_snowfall import run
+
+    cfg, paths = _setup(config, verbose)
+    res = run(cfg, paths)
+    for k, cal in res["calibration"].items():
+        b = cal["best_cm"]
+        typer.echo(
+            f"{k}: {cal['n_calibration']} stations; best amount {b:g} mm w.e. "
+            f"(bias {cal['stats'][b]['bias_pp']:+.1f} pp, MAE {cal['stats'][b]['mae_pp']:.1f} pp)"
+        )
 
 
 @app.command()

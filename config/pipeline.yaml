@@ -95,6 +95,9 @@ glacier:
   require_always_white: true
 
 export:
+  # data version = <last_year>.<build_counter>: 2025.1 was the first release; 2025.2 adds the
+  # "Snow falling" normal (contract v1.8).
+  build_counter: 2
   tile_maxzoom: 6
   tile_size: 256
   # Lossless WebP: blocky few-colour tiles compress ~5x better than lossy q90, and colours
@@ -119,8 +122,9 @@ forecast:
   land_fraction: 0.5       # ENS land-sea mask; cells below are sea (no data)
   tile_maxzoom: 5          # 0.25 degree cells are ~4 px at zoom 5
   # "Snow falling" rule (D-2): ENS snowfall (sf, m water equivalent) of at least this much on at
-  # least one of the days, 00-24 UTC. 1 mm water equivalent is about 1 cm of fresh snow.
-  snowfall_mm_we: 1.0
+  # least one of the days, 00-24 UTC. 2 mm water equivalent in ERA5-Land matches >= 1 cm of new snow
+  # at weather stations on average (whitexmas stations-snowfall; D-5). Drives the forecast and the normal.
+  snowfall_mm_we: 2.0
   # model snow of at least this much water (m) marks an ice sheet or glacier: greyed out
   glacier_sd_m_we: 5.0
 
@@ -136,6 +140,16 @@ stations:
   max_elev_diff_m: 200       # station within 200 m of its cell's mean elevation (valley stations
                              # under a mountain cell measure a different climate)
   thresholds_cm: [1, 2, 3, 4, 5, 6, 7, 8]
+  # "Snow falling" check (`whitexmas stations-snowfall`, D-4): station new snow (GHCN-Daily
+  # SNOW, DWD NSH_TAG) >= obs_mm on one of 24-26 Dec against ERA5-Land snowfall >= each amount.
+  # Stations come from the inventories (not this list), thinned per box; see stations_snowfall.py.
+  snowfall:
+    obs_mm: 10                 # 1 cm of new snow, about 1 mm of water at the usual 10:1 ratio
+    amounts_mm_we: [0.5, 1.0, 1.5, 2.0, 3.0, 5.0]
+    window: [1996, 2025]       # station record must span min_span years of this window
+    min_span: 25
+    thin_deg: 2.0              # GHCN (US, Canada): longest record per 2° box
+    dwd_thin_deg: 1.0          # DWD (Germany): per 1° box
   list:
     # North America: Great Lakes, Midwest, Northeast, Rockies, Pacific Northwest, Prairies
     - [USW00094846, Chicago O'Hare]

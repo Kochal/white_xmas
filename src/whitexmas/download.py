@@ -40,6 +40,8 @@ STATIC_VARIABLES = {
 }
 NY, NX = 1801, 3600
 SNOW_VAR = "sde"
+SNOWFALL_DATASET = "reanalysis-era5-land"
+SNOWFALL_VAR = "sf"
 
 
 # --------------------------------------------------------------------------- requests
@@ -80,6 +82,44 @@ def static_request(variable: str) -> dict[str, Any]:
         "data_format": "netcdf",
         "download_format": "unarchived",
     }
+
+
+def snowfall_days(cfg: Config) -> list[int]:
+    """Days whose 00 UTC snowfall is read: the day after each Christmas day (24-26 -> 25-27).
+
+    ERA5-Land snowfall is accumulated from 00 UTC, so its value at 00 UTC of D+1 is the total
+    of day D. (The daily-statistics product, used for snow depth, has no snowfall.)
+    """
+    return [int(x) + 1 for x in cfg.download["days"]]
+
+
+def snowfall_request(cfg: Config, year: int) -> dict[str, Any]:
+    return {
+        "variable": ["snowfall"],
+        "year": str(year),
+        "month": f"{int(cfg.download['month']):02d}",
+        "day": [f"{x:02d}" for x in snowfall_days(cfg)],
+        "time": ["00:00"],
+        "data_format": "netcdf",
+        "download_format": "unarchived",
+    }
+
+
+def plan_snowfall_jobs(cfg: Config, paths: DataPaths, years: list[int] | None = None) -> list[Job]:
+    """One hourly-product request per year for the "Snow falling" normal (D-3)."""
+    days = snowfall_days(cfg)
+    return [
+        Job(
+            key=f"snowfall/{y}",
+            dataset=SNOWFALL_DATASET,
+            request=snowfall_request(cfg, y),
+            target=paths.snowfall_raw / f"sf_00utc_{y}_dec{days[0]}-{days[-1]}.nc",
+            kind="snowfall",
+            year=y,
+            days=tuple(days),
+        )
+        for y in (years or cfg.years)
+    ]
 
 
 def plan_jobs(cfg: Config, paths: DataPaths, years: list[int] | None = None) -> list[Job]:
@@ -190,6 +230,16 @@ def verify_netcdf(job: Job, path: Path) -> tuple[bool, str]:
                     ts = str(t)[:10]
                     if not ts.startswith(f"{job.year}-12-"):
                         return False, f"unexpected time {ts}"
+            elif job.kind == "snowfall":
+                if SNOWFALL_VAR not in ds:
+                    return False, f"no '{SNOWFALL_VAR}' variable (have {names})"
+                da = ds[SNOWFALL_VAR]
+                tdim = next((d for d in da.dims if "time" in d), None)
+                days = sorted(int(str(t)[8:10]) for t in ds[tdim].values) if tdim else []
+                if days != list(job.days) or any(
+                    not str(t).startswith(f"{job.year}-12-") for t in ds[tdim].values
+                ):
+                    return False, f"expected 00 UTC of Dec {list(job.days)}, got days {days}"
             else:
                 short = STATIC_VARIABLES[job.key.split("/")[1]]
                 if short not in ds:
@@ -330,10 +380,14 @@ def download_all(
     years: list[int] | None = None,
     parallel: int = 6,
     static_only: bool = False,
+    snowfall: bool = False,
+    snowfall_only: bool = False,
 ) -> dict[str, str]:
-    jobs = plan_jobs(cfg, paths, years)
+    jobs = [] if snowfall_only else plan_jobs(cfg, paths, years)
     if static_only:
         jobs = [j for j in jobs if j.kind == "static"]
+    if snowfall or snowfall_only:
+        jobs += plan_snowfall_jobs(cfg, paths, years)
     manifest = Manifest(paths.download_manifest)
     d = cfg.download
     results: dict[str, str] = {}

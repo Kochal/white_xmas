@@ -38,10 +38,10 @@ class FakeSource:
             rsn = np.full((NY, NX), 400.0, "float32")
             lsm = np.ones((NY, NX), "float32")
             lsm[SEA] = 0.0
-            # snowfall since the run start: 2 mm w.e. on 25 Dec in members 1-20 at SNOWY
+            # snowfall since the run start: 3 mm w.e. on 25 Dec in members 1-20 at SNOWY
             sf = np.zeros((NY, NX), "float32")
             if m <= 20 and run + timedelta(hours=step) >= datetime(2026, 12, 26, tzinfo=UTC):
-                sf[SNOWY] = 0.002
+                sf[SNOWY] = 0.003
             for p, a in (("sd", sd), ("rsn", rsn), ("lsm", lsm), ("sf", sf)):
                 if p in params:
                     out[(p, m)] = a
@@ -96,9 +96,12 @@ def test_a_run_covering_all_days_gives_counts_per_rule_and_threshold(fcfg, tmp_p
     snow = f["snowfall"]
     assert snow["layer"]["url"].endswith("forecast__snowfall.pmtiles")
     assert (tmp_path / snow["layer"]["url"]).stat().st_size > 0
-    assert snow["amount_mm_we"] == 1.0
+    assert snow["amount_mm_we"] == 2.0
     assert grid["snowfall", None][SNOWY] == 20
     assert grid["snowfall", None][THIN] == 0
+    glacier = grid["glacier", None]
+    assert glacier[ICE] == 1 and glacier[SNOWY] == 0 and glacier[SEA] == 255
+    assert ("glacier", None) not in {(ly["definition"], ly["threshold"]) for ly in f["layers"]}
 
 
 def test_a_run_covering_only_christmas_day_lists_the_other_rules_as_pending(fcfg, tmp_path):
@@ -127,7 +130,7 @@ def test_grid_file_is_small_and_gzipped(fcfg, tmp_path):
     build_forecast(fcfg, src, tmp_path, now=datetime(2026, 12, 12, 9, tzinfo=UTC))
     f = load(tmp_path)
     raw = gzip.decompress((tmp_path / f["grid"]["url"]).read_bytes())
-    assert len(raw) == 7 * NY * NX  # 3 rules x 2 thresholds + snowfall
+    assert len(raw) == 8 * NY * NX  # 3 rules x 2 thresholds + snowfall + glacier
 
 
 def test_glacier_cells_are_greyed_out_in_the_snow_depth_layers(fcfg, tmp_path, monkeypatch):
