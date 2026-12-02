@@ -114,17 +114,33 @@ class OpenData:
         )
         self.workers = workers
 
-    def _index(self, run: datetime, step: int) -> tuple[str, str]:
+    def _index(self, run: datetime, step: int) -> tuple[str, str, set[str]]:
+        """``(url, index text, mirrors without the file)`` from the first mirror that answers.
+
+        Every mirror gets a quick try first. A mirror that answered 403/404 doesn't have the
+        step; when none had it but some failed otherwise (throttled, timed out), the first of
+        those gets the full backoff before we give up.
+        """
+        missing: set[str] = set()
+        flaky: list[tuple[str, str]] = []
         err: Exception | None = None
-        for k, base in enumerate(self.bases):
+        for base in self.bases:
             url = step_url(base, run, step)
-            get = self.get if k == len(self.bases) - 1 else self.quick_get
+            get = self.get if len(self.bases) == 1 else self.quick_get
             try:
-                return url, get(url + ".index", None).decode()
+                return url, get(url + ".index", None).decode(), missing
             except FileNotFoundError as e:
+                missing.add(base)
                 err = e
             except Exception as e:  # noqa: BLE001 - try the next mirror
                 log.warning("index %s failed: %s", url, e)
+                flaky.append((base, url))
+                err = e
+        if flaky and len(self.bases) > 1:
+            base, url = flaky[0]
+            try:
+                return url, self.get(url + ".index", None).decode(), missing
+            except Exception as e:  # noqa: BLE001 - reported below
                 err = e
         raise FileNotFoundError(f"run {run:%Y-%m-%d %H} step {step}: {err}")
 
@@ -149,24 +165,29 @@ class OpenData:
         self, run: datetime, step: int, params: Iterable[str]
     ) -> dict[tuple[str, int], np.ndarray]:
         """``{(param, member): array}`` for every member of one step."""
-        url, text = self._index(run, step)
+        url, text, missing = self._index(run, step)
         entries = select_fields(text, params)
         if not entries:
             raise FileNotFoundError(f"{url}: none of {list(params)} in the index")
 
         # the mirrors hold identical files, so a range read that keeps failing on one (S3
         # answers 503 "Slow Down" under load) is tried on the others before giving up
-        path = url[len(next(b for b in self.bases if url.startswith(b))) :]
-        mirrors = [url] + [b + path for b in self.bases if not url.startswith(b)]
+        # answers 503 "Slow Down" under load) is tried quickly on the others, leaving out those
+        # whose index answered 403/404; the last, patient try goes back to the mirror whose
+        # index we read, the one known to have the file
+        own = next(b for b in self.bases if url.startswith(b))
+        path = url[len(own) :]
+        others = [b + path for b in self.bases if b != own and b not in missing]
+        chain = [(m, self.quick_get) for m in [url, *others]] if others else []
+        chain.append((url, self.get))
 
         def one(e: dict) -> bytes:
             o, n = int(e["_offset"]), int(e["_length"])
-            for k, m in enumerate(mirrors):
-                get = self.get if k == len(mirrors) - 1 else self.quick_get
+            for k, (m, get) in enumerate(chain):
                 try:
                     return get(m + ".grib2", (o, o + n - 1))
                 except Exception as err:  # noqa: BLE001 - try the next mirror
-                    if k == len(mirrors) - 1:
+                    if k == len(chain) - 1:
                         raise
                     log.warning("%s.grib2 failed (%s); trying the next mirror", m, err)
             raise AssertionError("unreachable")
