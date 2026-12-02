@@ -146,8 +146,12 @@
 			projection_change: 'Change vs today'
 		}[layer.kind];
 	});
+	/** The snowfall amount of what the map shows: the normal's from the data bundle, the
+	 *  forecast's from forecast.json (they can differ until a new bundle is released). */
 	const snowfallMm = $derived(
-		forecast?.snowfall?.amount_mm_we ?? manifest?.snowfall?.amount_mm_we ?? 2
+		selection.kind === 'forecast_normal'
+			? (manifest?.snowfall?.amount_mm_we ?? forecast?.snowfall?.amount_mm_we ?? 2)
+			: (forecast?.snowfall?.amount_mm_we ?? manifest?.snowfall?.amount_mm_we ?? 2)
 	);
 	const legendSubtitle = $derived.by(() => {
 		if (!definition) return '';
