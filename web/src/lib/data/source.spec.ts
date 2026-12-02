@@ -168,3 +168,50 @@ describe('DataSource forecast (contract v1.7)', () => {
 		expect(r.forecastMoved).toBe(true);
 	});
 });
+
+describe('snowfall normal at a place (contract v1.8)', () => {
+	const files = {
+		'/d/points/index.json': {
+			format: 'wx-points-v1',
+			tile_deg: 5,
+			years: [1950, 1951],
+			tiles: ['38_8']
+		},
+		'/d/points/38_8.bin.gz': pointTile({ [MUNICH_K]: [0, 3, 0, 0, 0, 0] })
+	};
+	const withSnowfall = parseManifest({
+		...JSON.parse(JSON.stringify(manifest)),
+		snowfall: {
+			rule: 'any_day',
+			amount_mm_we: 1,
+			window: '1996_2025',
+			layer: 'probability__snowfall__1996_2025',
+			grid: {
+				url: 'snowfall/normal.bin.gz',
+				format: 'wx-sfgrid-v1',
+				res: 0.1,
+				nx: 3600,
+				ny: 1801,
+				lon0: -180,
+				lat0: 90,
+				nodata: 255
+			}
+		}
+	});
+	it('reads the usual chance of snow falling in the place cell', async () => {
+		const grid = new Uint8Array(3600 * 1801).fill(255);
+		grid[419 * 3600 + 1916] = 64; // Munich's cell
+		const { fetchFn } = server({ ...files, '/d/snowfall/normal.bin.gz': grid });
+		const ds = new DataSource('/d', withSnowfall, fetchFn);
+		expect((await ds.lookup(11.58, 48.14)).snowfallNormal).toBe(64);
+	});
+	it('is null without the block, or when the grid is missing', async () => {
+		const { fetchFn } = server(files);
+		expect(
+			(await new DataSource('/d', manifest, fetchFn).lookup(11.58, 48.14)).snowfallNormal
+		).toBeNull();
+		expect(
+			(await new DataSource('/d', withSnowfall, fetchFn).lookup(11.58, 48.14)).snowfallNormal
+		).toBeNull();
+	});
+});

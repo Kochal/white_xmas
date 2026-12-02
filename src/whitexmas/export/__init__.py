@@ -389,6 +389,22 @@ def export_all(
         state["places"] = fp
         state_path.write_text(json.dumps(state, indent=1))
 
+    # 3b · "Snow falling" normal (contract v1.8, optional) ------------------------------
+    # Only when ERA5-Land snowfall has been downloaded (`whitexmas download --snowfall`).
+    snowfall_block = None
+    from ..snowfall import export_snowfall
+
+    try:
+        sf_layers, snowfall_block = export_snowfall(cfg, paths, web_out, ind["land"][:])
+        layers = layers + sf_layers
+    except FileNotFoundError as e:
+        log.info("no snowfall normal: %s", e)
+        for stale in (web_out / "snowfall", *tiles_dir.glob("probability__snowfall__*")):
+            if stale.is_dir():
+                shutil.rmtree(stale)
+            elif stale.exists():
+                stale.unlink()
+
     # 4 · budget -------------------------------------------------------------------
     budget_total = float(ex.get("budget_total_mb", 400)) * 1e6
     budget_file = float(ex.get("budget_file_mb", 90)) * 1e6
@@ -425,6 +441,8 @@ def export_all(
     # 5 · manifest -------------------------------------------------------------------
     dv = data_version(cfg)
     manifest = build_manifest(cfg, layers, frag)
+    if snowfall_block:
+        manifest["snowfall"] = snowfall_block
     write_json(web_out / "manifest.json", manifest)
     total += (web_out / "manifest.json").stat().st_size
     log.info("web data: %d files, %.1f MB (largest %s)", len(sizes) + 1, total / 1e6,

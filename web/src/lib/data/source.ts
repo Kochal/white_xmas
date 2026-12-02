@@ -19,6 +19,7 @@ import {
 	fetchPointIndex,
 	fetchPointTile,
 	fetchProjTile,
+	maybeGunzip,
 	type CellHistory,
 	type PointTile,
 	type ProjTile,
@@ -44,6 +45,8 @@ export interface CellLookup {
 	forecast: ForecastCount[] | null;
 	/** True when the forecast comes from a nearby land node (the model has sea at this one). */
 	forecastMoved: boolean;
+	/** Usual chance (%) of snow falling on Dec 24–26 in this cell (contract v1.8), or null. */
+	snowfallNormal: number | null;
 }
 
 /** How many 0.25° forecast nodes away a coastal place may take its forecast from. */
@@ -56,6 +59,7 @@ export class DataSource {
 	#places: Promise<{ places: Place[]; meta: PlacesMeta }> | null = null;
 	#regions: Promise<Region[]> | null = null;
 	#forecastGrid: Promise<ForecastGrid> | null = null;
+	#snowfallGrid: Promise<Uint8Array> | null = null;
 
 	constructor(
 		readonly base: string,
@@ -106,6 +110,22 @@ export class DataSource {
 		this.#regions ??= loadRegions(this.base, this.manifest.regions, this.fetchFn);
 		this.#regions.catch(() => (this.#regions = null));
 		return this.#regions;
+	}
+
+	/** The snowfall normal grid (contract v1.8), fetched once on first use. */
+	snowfallGrid(): Promise<Uint8Array> | null {
+		const g = this.manifest.snowfall?.grid;
+		if (!g) return null;
+		this.#snowfallGrid ??= (async () => {
+			const url = `${this.base}/${g.url}`;
+			const res = await this.fetchFn(url);
+			if (!res.ok) throw new Error(`could not load ${url} (HTTP ${res.status})`);
+			const bytes = await maybeGunzip(new Uint8Array(await res.arrayBuffer()));
+			if (bytes.length !== g.nx * g.ny) throw new Error(`${url}: wrong size`);
+			return bytes;
+		})();
+		this.#snowfallGrid.catch(() => (this.#snowfallGrid = null));
+		return this.#snowfallGrid;
 	}
 
 	forecastGrid(): Promise<ForecastGrid> | null {
@@ -187,6 +207,17 @@ export class DataSource {
 				forecast = null; // the forecast is optional; the panel just omits it
 			}
 		}
+		let snowfallNormal: number | null = null;
+		const sg = status === 'ok' ? this.snowfallGrid() : null;
+		const sgi = this.manifest.snowfall?.grid;
+		if (sg && sgi) {
+			try {
+				const v = (await sg)[cell.j * sgi.nx + cell.i];
+				snowfallNormal = v === sgi.nodata ? null : v;
+			} catch {
+				snowfallNormal = null; // optional, like the forecast
+			}
+		}
 		return {
 			cell,
 			centre,
@@ -196,7 +227,8 @@ export class DataSource {
 			projection,
 			moved,
 			forecast,
-			forecastMoved
+			forecastMoved,
+			snowfallNormal
 		};
 	}
 }

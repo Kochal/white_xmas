@@ -141,6 +141,36 @@ export interface Manifest {
 	regions: string;
 	/** The Christmas forecast (contract v1.7, forecast/forecast.json), when published. */
 	forecast?: Forecast | null;
+	/** The "Snow falling" normal (contract v1.8): its map layer and a grid for the place panel. */
+	snowfall?: SnowfallNormal;
+}
+
+export interface SnowfallNormal {
+	rule: string;
+	/** at least this much snowfall (mm water equivalent) on one of the days counts */
+	amount_mm_we: number;
+	window: string;
+	/** id of the probability layer (definition 'snowfall') */
+	layer: string;
+	/** percent per 0.1° cell, uint8, row-major from lat0/lon0; nodata at sea */
+	grid: {
+		url: string;
+		format: string;
+		res: number;
+		nx: number;
+		ny: number;
+		lon0: number;
+		lat0: number;
+		nodata: number;
+	};
+}
+
+function parseSnowfall(raw: unknown): SnowfallNormal | undefined {
+	if (!isObject(raw) || !isObject(raw.grid) || typeof raw.grid.url !== 'string') return undefined;
+	return {
+		...(raw as unknown as SnowfallNormal),
+		amount_mm_we: typeof raw.amount_mm_we === 'number' ? raw.amount_mm_we : 1
+	};
 }
 
 export class ManifestError extends Error {
@@ -208,7 +238,8 @@ export function parseManifest(raw: unknown): Manifest {
 		colormaps: isObject(raw.colormaps) ? (raw.colormaps as Record<string, Colormap>) : {},
 		projections,
 		places: typeof raw.places === 'string' ? raw.places : 'places.json',
-		regions: typeof raw.regions === 'string' ? raw.regions : 'regions.json'
+		regions: typeof raw.regions === 'string' ? raw.regions : 'regions.json',
+		snowfall: parseSnowfall(raw.snowfall)
 	};
 }
 

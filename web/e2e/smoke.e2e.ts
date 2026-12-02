@@ -239,6 +239,21 @@ test('forecast: glaciers are greyed out on snow-depth maps, not on snow falling'
 	await expect(page.getByLabel('Legend')).not.toContainText('Glacier');
 });
 
+test('forecast: snow falling sits next to its ERA5-Land normal', async ({ page }) => {
+	test.skip(REAL, 'fixture snowfall normal');
+	await page.goto('/?layer=forecast&period=snowfall&at=48.1374,11.5755&place=Munich');
+	const fc = page.getByTestId('place-panel').getByTestId('panel-forecast');
+	await expect(fc.getByTestId('forecast-snowfall')).toContainText(
+		/Usually \d+% \(1996–2025, ERA5-Land\)/
+	);
+	const layersToggle = page.getByRole('button', { name: 'Map layers' });
+	if (await layersToggle.isVisible()) await layersToggle.click();
+	await page.getByTestId('forecast-modes').getByText('Normal 1996–2025').click();
+	await expect(page).toHaveURL(/layer=forecast_normal/);
+	await expect(page).toHaveURL(/period=snowfall/);
+	await expect(page.getByLabel('Legend')).toContainText('mm water equivalent of snowfall');
+});
+
 test('forecast: before Christmas is in range it says when, with no numbers', async ({ page }) => {
 	test.skip(REAL, 'fixture forecast');
 	await page.route('**/forecast/forecast.json', (route) =>

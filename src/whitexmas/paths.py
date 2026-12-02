@@ -45,6 +45,11 @@ class DataPaths:
         return self.era5land / "snow_depth"
 
     @property
+    def snowfall_raw(self) -> Path:
+        """ERA5-Land hourly snowfall at 00 UTC of 25-27 Dec (the "Snow falling" normal)."""
+        return self.era5land / "snowfall"
+
+    @property
     def static_raw(self) -> Path:
         return self.era5land / "static"
 

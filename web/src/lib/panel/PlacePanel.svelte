@@ -220,6 +220,12 @@
 							snow) on at least one of Dec 24–26 (UTC days){lookup?.forecastMoved
 								? ', at the nearest forecast land cell'
 								: ''}.
+							{#if lookup?.snowfallNormal != null && manifest.snowfall}
+								<span class="muted">
+									Usually {lookup.snowfallNormal}% ({win(manifest.snowfall.window)?.label ??
+										manifest.snowfall.window}, ERA5-Land).
+								</span>
+							{/if}
 						</p>
 					{/if}
 					<p class="muted small">

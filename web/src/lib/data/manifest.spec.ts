@@ -254,3 +254,31 @@ describe('loadManifest', () => {
 		await expect(loadManifest('/data', fetchFn)).rejects.toThrow(/404/);
 	});
 });
+
+describe('snowfall normal (contract v1.8)', () => {
+	const block = {
+		rule: 'any_day',
+		amount_mm_we: 1,
+		window: '1996_2025',
+		layer: 'probability__snowfall__1996_2025',
+		grid: {
+			url: 'snowfall/normal_1996_2025.bin.gz',
+			format: 'wx-sfgrid-v1',
+			res: 0.1,
+			nx: 3600,
+			ny: 1801,
+			lon0: -180,
+			lat0: 90,
+			nodata: 255
+		}
+	};
+	it('reads the snowfall block', () => {
+		const m = parseManifest({ ...sampleManifest(), snowfall: block });
+		expect(m.snowfall?.grid.url).toBe('snowfall/normal_1996_2025.bin.gz');
+		expect(m.snowfall?.amount_mm_we).toBe(1);
+	});
+	it('has no snowfall normal without the block or with a broken one', () => {
+		expect(parseManifest(sampleManifest()).snowfall).toBeUndefined();
+		expect(parseManifest({ ...sampleManifest(), snowfall: { grid: 3 } }).snowfall).toBeUndefined();
+	});
+});

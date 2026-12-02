@@ -63,6 +63,9 @@
 		if (!layer) return '';
 		switch (layer.kind) {
 			case 'probability':
+				if (layer.definition === 'snowfall')
+					return 'Share of years with at least 1 mm water equivalent of snowfall (about 1 cm of fresh snow) on at least one of Dec 24–26, counted in UTC days (ERA5-Land).';
+				return `Share of years with ${depthPhrase}. 30% means ${inTenYears(30)}.`;
 			case 'projection':
 				return `Share of years with ${depthPhrase}. 30% means ${inTenYears(30)}.`;
 			case 'change':

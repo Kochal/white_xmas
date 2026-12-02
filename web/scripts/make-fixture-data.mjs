@@ -699,6 +699,50 @@ writeFileSync(
 );
 console.log(`  regions.json  ${regionRows.length} regions`);
 
+// "Snow falling" normal (contract v1.8): a probability layer with definition 'snowfall' and a
+// 0.1° grid of percentages for the place panel. FIXTURE: made up from the Christmas Day odds.
+const SNOWFALL_WINDOW = '1996_2025';
+const snowfallPct = (key, k) =>
+	Math.min(
+		100,
+		Math.round(0.8 * probability(whiteSeries(key, k, 'christmas_day'), 1996, 2025) + 10)
+	);
+{
+	const id = `prob__snowfall__${SNOWFALL_WINDOW}`;
+	layers.push({
+		id,
+		kind: 'probability',
+		definition: 'snowfall',
+		window: SNOWFALL_WINDOW,
+		threshold: 'calibrated',
+		url: writeLayer(
+			id,
+			buildGrid((key, k) => ({ value: snowfallPct(key, k) })),
+			'probability'
+		),
+		colormap: 'probability',
+		minzoom: 0,
+		maxzoom: 6
+	});
+	const NX = 3600;
+	const NY = 1801;
+	const sf = new Uint8Array(NX * NY).fill(255);
+	for (const key of TILE_KEYS) {
+		const [tx, ty] = key.split('_').map(Number);
+		for (let k = 0; k < TC * TC; k++) {
+			if (isOcean(key, k)) continue;
+			const i = tx * TC + (k % TC);
+			const j = ty * TC + Math.floor(k / TC);
+			if (j < NY && i < NX) sf[j * NX + i] = snowfallPct(key, k);
+		}
+	}
+	mkdirSync(path.join(OUT, 'snowfall'), { recursive: true });
+	writeFileSync(
+		path.join(OUT, 'snowfall', `normal_${SNOWFALL_WINDOW}.bin.gz`),
+		gzipSync(sf, { level: 9 })
+	);
+}
+
 // manifest.json
 const manifest = {
 	schema_version: 1,
@@ -762,7 +806,23 @@ const manifest = {
 			}
 		: { available: false },
 	places: 'places.json',
-	regions: 'regions.json'
+	regions: 'regions.json',
+	snowfall: {
+		rule: 'any_day',
+		amount_mm_we: 1,
+		window: SNOWFALL_WINDOW,
+		layer: `prob__snowfall__${SNOWFALL_WINDOW}`,
+		grid: {
+			url: `snowfall/normal_${SNOWFALL_WINDOW}.bin.gz`,
+			format: 'wx-sfgrid-v1',
+			res: 0.1,
+			nx: 3600,
+			ny: 1801,
+			lon0: -180,
+			lat0: 90,
+			nodata: 255
+		}
+	}
 };
 writeFileSync(path.join(OUT, 'manifest.json'), JSON.stringify(manifest, null, '\t'));
 console.log(`  manifest.json  ${layers.length} layers, ${windows.length} windows`);

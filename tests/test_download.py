@@ -154,3 +154,45 @@ def test_failed_fresh_job_is_not_resumed(cfg, tmp_path, small_grid):
     assert out == "done"
     assert resumed == []  # the dead job-2002-1 was forgotten, not resumed
     assert manifest.get(job.key)["job_id"] == "job-2002-2"
+
+
+# --------------------------------------------------------------------------- snowfall (D-3)
+def test_snowfall_request_takes_the_accumulation_at_00_utc_of_the_following_days(cfg):
+    # ERA5-Land snowfall accumulates from 00 UTC, so the 00 UTC value of 25 Dec is the total
+    # of 24 Dec; the daily-statistics product has no snowfall at all
+    r = dl.snowfall_request(cfg, 1999)
+    assert r == {
+        "variable": ["snowfall"],
+        "year": "1999",
+        "month": "12",
+        "day": ["25", "26", "27"],
+        "time": ["00:00"],
+        "data_format": "netcdf",
+        "download_format": "unarchived",
+    }
+
+
+def test_plan_snowfall_jobs_one_per_year(cfg, tmp_path):
+    jobs = dl.plan_snowfall_jobs(cfg, DataPaths(tmp_path), [1996, 1997])
+    assert [j.key for j in jobs] == ["snowfall/1996", "snowfall/1997"]
+    assert all(j.dataset == "reanalysis-era5-land" and j.kind == "snowfall" for j in jobs)
+    assert jobs[0].target == tmp_path / "era5land" / "snowfall" / "sf_00utc_1996_dec25-27.nc"
+
+
+def _fake_sf(path, year, days=(25, 26, 27), var="sf"):
+    t = pd.to_datetime([f"{year}-12-{d}" for d in days])
+    xr.Dataset(
+        {var: (("valid_time", "latitude", "longitude"), np.zeros((len(days), 2, 2), "f4"))},
+        coords={"valid_time": t, "latitude": [90.0, 89.9], "longitude": [-180.0, -179.9]},
+    ).to_netcdf(path)
+
+
+def test_verify_snowfall_file(cfg, tmp_path, small_grid):
+    job = dl.plan_snowfall_jobs(cfg, DataPaths(tmp_path), [1999])[0]
+    good, short, wrong = tmp_path / "a.nc", tmp_path / "b.nc", tmp_path / "c.nc"
+    _fake_sf(good, 1999)
+    _fake_sf(short, 1999, days=(25, 26))
+    _fake_sf(wrong, 1999, var="sde")
+    assert dl.verify_netcdf(job, good) == (True, "ok")
+    assert not dl.verify_netcdf(job, short)[0]
+    assert not dl.verify_netcdf(job, wrong)[0]

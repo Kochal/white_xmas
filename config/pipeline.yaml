@@ -136,6 +136,16 @@ stations:
   max_elev_diff_m: 200       # station within 200 m of its cell's mean elevation (valley stations
                              # under a mountain cell measure a different climate)
   thresholds_cm: [1, 2, 3, 4, 5, 6, 7, 8]
+  # "Snow falling" check (`whitexmas stations-snowfall`, D-4): station new snow (GHCN-Daily
+  # SNOW, DWD NSH_TAG) >= obs_mm on one of 24-26 Dec against ERA5-Land snowfall >= each amount.
+  # Stations come from the inventories (not this list), thinned per box; see stations_snowfall.py.
+  snowfall:
+    obs_mm: 10                 # 1 cm of new snow, about 1 mm of water at the usual 10:1 ratio
+    amounts_mm_we: [0.5, 1.0, 1.5, 2.0, 3.0, 5.0]
+    window: [1996, 2025]       # station record must span min_span years of this window
+    min_span: 25
+    thin_deg: 2.0              # GHCN (US, Canada): longest record per 2° box
+    dwd_thin_deg: 1.0          # DWD (Germany): per 1° box
   list:
     # North America: Great Lakes, Midwest, Northeast, Rockies, Pacific Northwest, Prairies
     - [USW00094846, Chicago O'Hare]

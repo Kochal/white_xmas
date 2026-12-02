@@ -164,7 +164,14 @@ days ahead. It is refreshed with every new run, twice a day.
   next to the 1996–2025 normal of the same rule.
 - **Snow falling.** A different question: how many runs have at least **1 mm water equivalent** of
   snowfall (about 1 cm of fresh snow) on at least one of 24, 25 or 26 December (00–24 UTC), from
-  the model's snowfall field. Snow can fall and melt, or lie without new snow falling.
+  the model's snowfall field. Snow can fall and melt, or lie without new snow falling. Its normal
+  (the "Normal 1996–2025" switch, and "Usually …" in the place panel) is the share of years
+  1996–2025 in which ERA5-Land had at least the same 1 mm water equivalent of snowfall on one of
+  those days, from ERA5-Land's hourly snowfall at 00 UTC of 25, 26 and 27 December (the daily
+  totals of the 24th to the 26th; the daily-statistics product used for snow depth has no
+  snowfall). ERA5-Land's snowfall is not measured: it is ERA5's modelled snowfall interpolated to
+  the 9 km grid, so it carries ERA5's errors in where and how much snow falls. A check against
+  stations is below.
 - **When.** A rule appears once every hour it needs is within the forecast's 15 days: Christmas
   Day with the run of 11 December 00 UTC, the three-day rules and snow falling with the run of
   12 December 00 UTC (each online about 9 hours later). Until then the tab says when, and shows
