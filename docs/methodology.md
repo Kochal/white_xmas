@@ -201,7 +201,8 @@ days ahead. It is refreshed with every new run, twice a day.
   nearest land cell of the forecast within two cells (about 50 km) and says so.
 - **Glaciers.** On ice sheets and glaciers the model keeps metres of snow water (it caps at 10 m),
   so every run is white. As in the history maps, cells where the median run holds at least 5 m of
-  snow water are greyed out on the snow-depth maps.
+  snow water are greyed out on the snow-depth maps, and the place panel says the model has a
+  glacier there instead of giving a count. Snow falling is still shown there.
 
 Read it with care:
 

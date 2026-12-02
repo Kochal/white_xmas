@@ -254,6 +254,17 @@ test('forecast: snow falling sits next to its ERA5-Land normal', async ({ page }
 	await expect(page.getByLabel('Legend')).toContainText('mm water equivalent of snowfall');
 });
 
+test('forecast: on a model glacier the panel says so instead of 50 of 50 runs', async ({
+	page
+}) => {
+	test.skip(REAL, 'fixture forecast');
+	await page.goto('/?layer=forecast&period=depth&at=46.5000,8.0000&place=Aletsch');
+	const fc = page.getByTestId('place-panel').getByTestId('panel-forecast');
+	await expect(fc.getByTestId('forecast-depth')).toContainText('Glacier in the forecast model');
+	await expect(fc.getByTestId('forecast-depth')).not.toContainText('of 50 runs');
+	await expect(fc.getByTestId('forecast-snowfall')).toContainText('of 50 runs');
+});
+
 test('forecast: before Christmas is in range it says when, with no numbers', async ({ page }) => {
 	test.skip(REAL, 'fixture forecast');
 	await page.route('**/forecast/forecast.json', (route) =>

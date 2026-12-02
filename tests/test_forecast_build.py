@@ -99,6 +99,9 @@ def test_a_run_covering_all_days_gives_counts_per_rule_and_threshold(fcfg, tmp_p
     assert snow["amount_mm_we"] == 2.0
     assert grid["snowfall", None][SNOWY] == 20
     assert grid["snowfall", None][THIN] == 0
+    glacier = grid["glacier", None]
+    assert glacier[ICE] == 1 and glacier[SNOWY] == 0 and glacier[SEA] == 255
+    assert ("glacier", None) not in {(ly["definition"], ly["threshold"]) for ly in f["layers"]}
 
 
 def test_a_run_covering_only_christmas_day_lists_the_other_rules_as_pending(fcfg, tmp_path):
@@ -127,7 +130,7 @@ def test_grid_file_is_small_and_gzipped(fcfg, tmp_path):
     build_forecast(fcfg, src, tmp_path, now=datetime(2026, 12, 12, 9, tzinfo=UTC))
     f = load(tmp_path)
     raw = gzip.decompress((tmp_path / f["grid"]["url"]).read_bytes())
-    assert len(raw) == 7 * NY * NX  # 3 rules x 2 thresholds + snowfall
+    assert len(raw) == 8 * NY * NX  # 3 rules x 2 thresholds + snowfall + glacier
 
 
 def test_glacier_cells_are_greyed_out_in_the_snow_depth_layers(fcfg, tmp_path, monkeypatch):

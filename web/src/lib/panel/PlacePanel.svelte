@@ -120,6 +120,8 @@
 		lookup?.forecast?.find((b) => b.definition === d && b.threshold === t) ?? null;
 	const fcDepth = $derived(fcCount(definition.id, threshold.id));
 	const fcSnow = $derived(fcCount('snowfall', null));
+	/** The forecast model holds a glacier or ice sheet here: its snow depth says nothing about Christmas. */
+	const fcGlacier = $derived(fcCount('glacier', null)?.count === 1);
 	const fcNormalWin = $derived(win(fc?.normal_window) ?? nowWin);
 	const fcNormal = $derived(
 		history && fcNormalWin ? probability(strip, fcNormalWin.start, fcNormalWin.end) : null
@@ -194,6 +196,11 @@
 							{definition.label}: forecast from {dayLabel(fc.available_from[definition.id])}, when
 							Christmas is within the 15-day forecast range.
 						</p>
+					{:else if fcDepth && fcGlacier}
+						<p data-testid="forecast-depth">
+							Glacier in the forecast model: it keeps metres of snow here all year, so every run
+							counts as white and says nothing about Christmas.
+						</p>
 					{:else if fcDepth && fcDepth.count !== null}
 						<p data-testid="forecast-depth">
 							<strong>{forecastSummary(fcDepth.count, fcMembers)}</strong>
@@ -232,7 +239,10 @@
 						{#if fc.status === 'ok'}{runLabel(fc)}.{/if}
 						Snow depth here comes from the ECMWF forecast model, not ERA5-Land, so it can differ from
 						the history below.
-						{#if fc.status === 'ok'}{leadNote(fc)}{/if}
+						{#if fc.status === 'ok'}{leadNote(
+								fc,
+								selection.period === 'snowfall' ? 'snowfall' : definition.id
+							)}{/if}
 					</p>
 				</section>
 			{/if}

@@ -59,6 +59,9 @@ newest one into `build/data/forecast/` on every deploy. The manifest is unchange
   (the layer's `threshold` is `null`);
 - `grid`: member counts per cell as gzipped `uint8[band][ny][nx]` on the 0.25° grid
   (`lat0` 90 to the south, `lon0` -180 to the east), `255` = sea, bands as listed in `bands`.
+  A last band `{definition: "glacier", threshold: null}` (v1.8, additive) holds `1` where the
+  model keeps a glacier or ice sheet (median member ≥ `glacier_sd_m_we` m w.e.), `0` elsewhere on
+  land; it is not a layer, and the panel shows a glacier note there instead of the count.
 
 The site loads it next to the manifest; when the file is missing or unreadable there is no
 Forecast tab and nothing else changes.
