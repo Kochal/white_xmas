@@ -40,7 +40,9 @@ log = logging.getLogger(__name__)
 # Bump with every commit that changes what export writes, so fingerprints invalidate.
 # 2: unique region keys, admin alt names filtered, threshold texts, station_equivalent_cm.
 # 3: thresholds (contract v1.5): raw layers, p_*_raw in places/regions, per-threshold COGs.
-EXPORT_VERSION = 3
+# 4: "Snow falling" normal (contract v1.8): probability__snowfall__* layer, manifest.snowfall,
+#    snowfall/normal_*.bin.gz (recomputed on every export from era5land/snowfall/, not cached).
+EXPORT_VERSION = 4
 SCHEMA_VERSION = 1
 
 ATTRIBUTION = (
