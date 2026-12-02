@@ -10,6 +10,7 @@ Licence: CC BY 4.0 (ECMWF open data).
 
 from __future__ import annotations
 
+import functools
 import json
 import logging
 import time
@@ -36,7 +37,7 @@ NY, NX = 721, 1440  # 0.25° global: lat 90 … -90, lon -180 … 179.75
 Getter = Callable[[str, tuple[int, int] | None], bytes]
 
 
-def http_get(url: str, byte_range: tuple[int, int] | None = None, retries: int = 4) -> bytes:
+def http_get(url: str, byte_range: tuple[int, int] | None = None, retries: int = 5) -> bytes:
     headers = {"User-Agent": "whitexmas-forecast/1"}
     if byte_range:
         headers["Range"] = f"bytes={byte_range[0]}-{byte_range[1]}"
@@ -103,17 +104,23 @@ class OpenData:
     """ENS fields for one run, from the first source that has it."""
 
     def __init__(self, sources: Iterable[str] = ("aws", "google", "ecmwf"),
-                 getter: Getter = http_get, workers: int = 8):  # fmt: skip
+                 getter: Getter = http_get, workers: int = 8,
+                 quick_getter: Getter | None = None):  # fmt: skip
         self.bases = [SOURCES.get(s, s) for s in sources]
         self.get = getter
+        # while another mirror is left, don't sit through the full backoff on a throttled one
+        self.quick_get = quick_getter or (
+            functools.partial(http_get, retries=1) if getter is http_get else getter
+        )
         self.workers = workers
 
     def _index(self, run: datetime, step: int) -> tuple[str, str]:
         err: Exception | None = None
-        for base in self.bases:
+        for k, base in enumerate(self.bases):
             url = step_url(base, run, step)
+            get = self.get if k == len(self.bases) - 1 else self.quick_get
             try:
-                return url, self.get(url + ".index", None).decode()
+                return url, get(url + ".index", None).decode()
             except FileNotFoundError as e:
                 err = e
             except Exception as e:  # noqa: BLE001 - try the next mirror
@@ -147,9 +154,22 @@ class OpenData:
         if not entries:
             raise FileNotFoundError(f"{url}: none of {list(params)} in the index")
 
+        # the mirrors hold identical files, so a range read that keeps failing on one (S3
+        # answers 503 "Slow Down" under load) is tried on the others before giving up
+        path = url[len(next(b for b in self.bases if url.startswith(b))) :]
+        mirrors = [url] + [b + path for b in self.bases if not url.startswith(b)]
+
         def one(e: dict) -> bytes:
             o, n = int(e["_offset"]), int(e["_length"])
-            return self.get(url + ".grib2", (o, o + n - 1))
+            for k, m in enumerate(mirrors):
+                get = self.get if k == len(mirrors) - 1 else self.quick_get
+                try:
+                    return get(m + ".grib2", (o, o + n - 1))
+                except Exception as err:  # noqa: BLE001 - try the next mirror
+                    if k == len(mirrors) - 1:
+                        raise
+                    log.warning("%s.grib2 failed (%s); trying the next mirror", m, err)
+            raise AssertionError("unreachable")
 
         # download in threads, decode here: eccodes' first-use initialisation is not thread-safe
         with ThreadPoolExecutor(self.workers) as pool:
