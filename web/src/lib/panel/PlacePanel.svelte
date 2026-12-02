@@ -216,8 +216,8 @@
 					{:else if fcSnow && fcSnow.count !== null}
 						<p data-testid="forecast-snowfall">
 							Snow falling: <strong>{forecastSummary(fcSnow.count, fcMembers)}</strong>
-							have at least {fc.snowfall?.amount_mm_we ?? 1} mm water equivalent (about 1 cm of fresh
-							snow) on at least one of Dec 24–26 (UTC days){lookup?.forecastMoved
+							have at least {fc.snowfall?.amount_mm_we ?? 2} mm water equivalent of snowfall (matched
+							to about 1 cm of fresh snow at weather stations) on at least one of Dec 24–26 (UTC days){lookup?.forecastMoved
 								? ', at the nearest forecast land cell'
 								: ''}.
 							{#if lookup?.snowfallNormal != null && manifest.snowfall}

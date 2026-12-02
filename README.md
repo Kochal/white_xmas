@@ -44,7 +44,7 @@ Or step by step:
 | `whitexmas export --web-out web/static/data` | web data per the web data contract (manifest, PMTiles, point tiles, places, regions), COGs, the data bundle | `web/static/data/`, `products/cog/`, `products/whitexmas-web-data-<version>.tar.gz` |
 | `whitexmas stations` | checks the snow thresholds against 46 GHCN-Daily weather stations | `products/sanity/snow_variable_check.html` |
 | `whitexmas download --snowfall-only` | ERA5-Land hourly snowfall at 00 UTC of Dec 25–27 (the daily totals of Dec 24–26), one CDS request per year, ~8 MB each; `export` then adds the "Snow falling" normal | `era5land/snowfall/` |
-| `whitexmas stations-snowfall` | checks the "Snow falling" amount (≥ 1 mm w.e.) against new snow at GHCN-Daily (US, Canada) and DWD (Germany) stations | `products/sanity/snowfall_station_check.html` |
+| `whitexmas stations-snowfall` | checks the "Snow falling" amount (≥ 2 mm w.e.) against new snow at GHCN-Daily (US, Canada) and DWD (Germany) stations | `products/sanity/snowfall_station_check.html` |
 | `whitexmas forecast --web-out web/static/data` | Christmas forecast layer from the newest ECMWF open-data ensemble run (no CDS account needed; refreshed twice a day in December by `.github/workflows/forecast.yml`) | `web/static/data/forecast/` (contract v1.7) |
 | `whitexmas sanity --legacy-tif <tif>` | city values for every threshold, the station-check summary and a comparison with the legacy map | `products/sanity/` |
 

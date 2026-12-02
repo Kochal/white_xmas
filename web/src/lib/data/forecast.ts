@@ -86,7 +86,7 @@ export function parseForecast(raw: unknown): Forecast | null {
 			layers.push(l);
 			snowfall = {
 				rule: String(raw.snowfall.rule ?? 'any_day'),
-				amount_mm_we: Number(raw.snowfall.amount_mm_we ?? 1)
+				amount_mm_we: Number(raw.snowfall.amount_mm_we ?? 2)
 			};
 		}
 	}

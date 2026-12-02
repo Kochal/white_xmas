@@ -169,7 +169,7 @@ function parseSnowfall(raw: unknown): SnowfallNormal | undefined {
 	if (!isObject(raw) || !isObject(raw.grid) || typeof raw.grid.url !== 'string') return undefined;
 	return {
 		...(raw as unknown as SnowfallNormal),
-		amount_mm_we: typeof raw.amount_mm_we === 'number' ? raw.amount_mm_we : 1
+		amount_mm_we: typeof raw.amount_mm_we === 'number' ? raw.amount_mm_we : 2
 	};
 }
 

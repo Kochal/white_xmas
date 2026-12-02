@@ -1,4 +1,4 @@
-"""Snowfall station check (D-4): is ">= 1 mm water equivalent of ERA5-Land snowfall on one of
+"""Snowfall station check (D-4): is ">= A mm water equivalent of ERA5-Land snowfall on one of
 24-26 December" a fair stand-in for "fresh snow fell at the station"?
 
 For each station we compare, year by year,
@@ -315,7 +315,7 @@ def run(cfg: Config, paths: DataPaths, out_dir: Path | None = None) -> dict:
     amounts = sc["amounts_mm_we"]
     result = {
         "built": datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
-        "amount_in_use_mm_we": float((cfg.raw.get("forecast") or {}).get("snowfall_mm_we", 1.0)),
+        "amount_in_use_mm_we": float((cfg.raw.get("forecast") or {}).get("snowfall_mm_we", 2.0)),
         "obs_mm": sc["obs_mm"],
         "years": [cfg.first_year, cfg.last_year],
         "stations": rows,

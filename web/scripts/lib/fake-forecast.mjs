@@ -76,7 +76,7 @@ export function writeFakeForecast({ out, mode, thresholds, grid, writeLayer, isL
 			for (const t of thresholds) layers.push(add(`forecast__${d}${t.suffix}`, d, t.id));
 		doc.snowfall = {
 			rule: 'any_day',
-			amount_mm_we: 1,
+			amount_mm_we: 2,
 			layer: add('forecast__snowfall', 'snowfall', null)
 		};
 		const bytes = new Uint8Array(bands.length * FC_NX * FC_NY).fill(255);

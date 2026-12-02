@@ -74,7 +74,7 @@ def settings(cfg: Config, now: datetime) -> dict:
         "normal_window": str(fc.get("normal_window", cfg.change_pair[1])),
         "land_fraction": float(fc.get("land_fraction", 0.5)),
         "maxzoom": int(fc.get("tile_maxzoom", 5)),
-        "snowfall_mm_we": float(fc.get("snowfall_mm_we", 1.0)),
+        "snowfall_mm_we": float(fc.get("snowfall_mm_we", 2.0)),
         "glacier_sd_m_we": float(fc.get("glacier_sd_m_we", 5.0)),
     }
 

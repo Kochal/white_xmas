@@ -809,7 +809,7 @@ const manifest = {
 	regions: 'regions.json',
 	snowfall: {
 		rule: 'any_day',
-		amount_mm_we: 1,
+		amount_mm_we: 2,
 		window: SNOWFALL_WINDOW,
 		layer: `prob__snowfall__${SNOWFALL_WINDOW}`,
 		grid: {

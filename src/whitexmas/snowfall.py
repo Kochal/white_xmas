@@ -1,5 +1,5 @@
-"""The "Snow falling" normal (D-3): how often at least 1 mm water equivalent of snow fell on one
-of 24-26 December, from ERA5-Land snowfall.
+"""The "Snow falling" normal (D-3, D-5): how often at least 2 mm water equivalent of snow fell on
+one of 24-26 December, from ERA5-Land snowfall.
 
 ERA5-Land's snowfall (``sf``, m of water equivalent) is accumulated from 00 UTC, so its hourly
 value at 00 UTC of 25, 26 and 27 December is the total of 24, 25 and 26 December (UTC days). The
@@ -7,7 +7,7 @@ daily-statistics product used for snow depth has no snowfall, so ``whitexmas dow
 --snowfall`` fetches those three hourly fields per year from ``reanalysis-era5-land``.
 
 A year counts as "snow falling" where one of the three days reaches the amount, the same
->= 1 mm w.e. the forecast uses (``forecast.snowfall_mm_we``). The normal is the share of such
+>= 2 mm w.e. the forecast uses (``forecast.snowfall_mm_we``). The normal is the share of such
 years in the forecast's normal window, written as a probability map layer with definition
 ``snowfall`` and as a small grid for the place panel (contract v1.8, additive).
 """
@@ -31,7 +31,7 @@ NO_DATA = 255
 
 
 def amount_mm_we(cfg: Config) -> float:
-    return float((cfg.raw.get("forecast") or {}).get("snowfall_mm_we", 1.0))
+    return float((cfg.raw.get("forecast") or {}).get("snowfall_mm_we", 2.0))
 
 
 def normal_window(cfg: Config) -> str:

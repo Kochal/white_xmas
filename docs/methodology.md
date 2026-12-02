@@ -162,25 +162,31 @@ days ahead. It is refreshed with every new run, twice a day.
   centimetres as for ERA5-Land, and apply the same rules and thresholds as the history. The map
   and the place panel show how many of the 50 runs are white, for example "31 of 50 runs (62%)",
   next to the 1996–2025 normal of the same rule.
-- **Snow falling.** A different question: how many runs have at least **1 mm water equivalent** of
-  snowfall (about 1 cm of fresh snow) on at least one of 24, 25 or 26 December (00–24 UTC), from
+- **Snow falling.** A different question: how many runs have at least **2 mm water equivalent** of
+  snowfall on at least one of 24, 25 or 26 December (00–24 UTC), from
   the model's snowfall field. Snow can fall and melt, or lie without new snow falling. Its normal
   (the "Normal 1996–2025" switch, and "Usually …" in the place panel) is the share of years
-  1996–2025 in which ERA5-Land had at least the same 1 mm water equivalent of snowfall on one of
+  1996–2025 in which ERA5-Land had at least the same 2 mm water equivalent of snowfall on one of
   those days, from ERA5-Land's hourly snowfall at 00 UTC of 25, 26 and 27 December (the daily
   totals of the 24th to the 26th; the daily-statistics product used for snow depth has no
   snowfall). ERA5-Land's snowfall is not measured: it is ERA5's modelled snowfall interpolated to
-  the 9 km grid, so it carries ERA5's errors in where and how much snow falls.
+  the 9 km grid, so it carries ERA5's errors in where and how much snow falls. The 2 mm come from
+  the station check below: in ERA5-Land, that amount happens about as often as weather stations
+  report at least 1 cm of new snow. The forecast uses the same amount so that it and its normal
+  answer the same question; the forecast model's own snowfall has not been checked against
+  stations.
 - **Snow falling, checked against stations.** We compared ERA5-Land with the new snow measured at
   264 stations (211 in the US and Canada from GHCN-Daily, 53 in Germany from Deutscher
   Wetterdienst), counting a station year as snowy when at least 1 cm of new snow was reported on
-  one of 24–26 December. ERA5-Land's ≥ 1 mm water equivalent happens more often: on average in
-  8 percentage points more years than the stations report (13 in Germany, 7 in North America;
-  correlation across stations 0.87). About 2 mm water equivalent matches the stations on average
-  (1.5 mm in North America, 2–3 mm in Germany). Models tend to produce light snowfall too often,
-  and an observer may not record a thin layer that has settled or melted by the morning reading.
-  So read "snow falling" as "at least a light snowfall in the model", not as a measured
-  centimetre. Stations were chosen from the station inventories (the longest record per 2° box in
+  one of 24–26 December. ERA5-Land's ≥ 1 mm water equivalent, the first choice (1 mm of water is
+  about 1 cm of fresh snow), happened too often: on average in 8 percentage points more years than
+  the stations report (13 in Germany, 7 in North America; correlation across stations 0.87).
+  Models tend to produce light snowfall too often, and an observer may not record a thin layer
+  that has settled or melted by the morning reading. **2 mm water equivalent** matches the
+  stations on average (−1 percentage point, mean absolute difference 8 points; 1.5 mm would fit
+  North America best, 2–3 mm Germany), and leaving out each station in turn picks 2 mm every
+  time, so the site uses 2 mm. It is still a modelled amount: at a single place the share can
+  differ from the station's by 10 points or more. Stations were chosen from the station inventories (the longest record per 2° box in
   North America, per 1° box in Germany) with the snow-depth check's rules for patchy records and
   elevation; the full table is in `products/sanity/snowfall_station_check.html`
   (`whitexmas stations-snowfall`). ECA&D's European station data could not be used: its licence

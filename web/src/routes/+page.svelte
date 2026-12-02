@@ -114,7 +114,7 @@
 		const n = forecast.run.members ?? 0;
 		const base = `${runLabel(forecast)}, ${n} ensemble runs.`;
 		return selection.period === 'snowfall'
-			? `${base} At least ${forecast.snowfall?.amount_mm_we ?? 1} mm water equivalent (about 1 cm of fresh snow) on at least one of Dec 24–26, in UTC days: a different question from snow on the ground. ${leadNote(forecast)}`
+			? `${base} At least ${snowfallMm} mm water equivalent of snowfall (matched to about 1 cm of fresh snow at weather stations) on at least one of Dec 24–26, in UTC days: a different question from snow on the ground. ${leadNote(forecast)}`
 			: `${base} Model snow depth, not ERA5-Land. ${leadNote(forecast)}`;
 	});
 	const levelNote = $derived(
@@ -146,10 +146,13 @@
 			projection_change: 'Change vs today'
 		}[layer.kind];
 	});
+	const snowfallMm = $derived(
+		forecast?.snowfall?.amount_mm_we ?? manifest?.snowfall?.amount_mm_we ?? 2
+	);
 	const legendSubtitle = $derived.by(() => {
 		if (!definition) return '';
 		if (isForecast(selection.kind) && selection.period === 'snowfall')
-			return 'Dec 24–26 (UTC days) · ≥ 1 mm water equivalent';
+			return `Dec 24–26 (UTC days) · ≥ ${snowfallMm} mm water equivalent`;
 		const period = isForecast(selection.kind)
 			? selection.kind === 'forecast' && forecast
 				? runLabel(forecast)
@@ -541,6 +544,7 @@
 				members={forecast?.run.members ?? 0}
 				snowfall={selection.period === 'snowfall'}
 				pending={!!fcPending}
+				{snowfallMm}
 			/>
 		</div>
 	{/if}

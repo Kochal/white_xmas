@@ -16,6 +16,8 @@
 		members?: number;
 		snowfall?: boolean;
 		pending?: boolean;
+		/** Snow-falling amount in mm water equivalent (forecast.snowfall / manifest.snowfall). */
+		snowfallMm?: number;
 	}
 
 	let {
@@ -28,7 +30,8 @@
 		threshold = null,
 		members = 0,
 		snowfall = false,
-		pending = false
+		pending = false,
+		snowfallMm = 2
 	}: Props = $props();
 	let more = $state(false);
 
@@ -64,7 +67,7 @@
 		switch (layer.kind) {
 			case 'probability':
 				if (layer.definition === 'snowfall')
-					return 'Share of years with at least 1 mm water equivalent of snowfall (about 1 cm of fresh snow) on at least one of Dec 24–26, counted in UTC days (ERA5-Land).';
+					return `Share of years with at least ${snowfallMm} mm water equivalent of snowfall (matched to about 1 cm of fresh snow at weather stations) on at least one of Dec 24–26, counted in UTC days (ERA5-Land).`;
 				return `Share of years with ${depthPhrase}. 30% means ${inTenYears(30)}.`;
 			case 'projection':
 				return `Share of years with ${depthPhrase}. 30% means ${inTenYears(30)}.`;
@@ -76,7 +79,7 @@
 				return `Projected change in percentage points (pp) compared with today${baselineLabel ? ` (${baselineLabel})` : ''}.`;
 			case 'forecast':
 				return snowfall
-					? `Share of the ${members} ECMWF ensemble runs with at least 1 mm water equivalent of snowfall (about 1 cm of fresh snow) on at least one of Dec 24–26, counted in UTC days.`
+					? `Share of the ${members} ECMWF ensemble runs with at least ${snowfallMm} mm water equivalent of snowfall (matched to about 1 cm of fresh snow at weather stations) on at least one of Dec 24–26, counted in UTC days.`
 					: `Share of the ${members} ECMWF ensemble runs with at least ${threshold?.cm ?? ''} cm of snow on the ground (model snow depth).`;
 		}
 	});

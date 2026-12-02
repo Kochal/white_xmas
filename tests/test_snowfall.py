@@ -1,4 +1,4 @@
-"""'Snow falling' normal (D-3): ERA5-Land snowfall, at least 1 mm w.e. on one of 24-26 Dec."""
+"""'Snow falling' normal (D-3): ERA5-Land snowfall, at least 2 mm w.e. on one of 24-26 Dec."""
 
 import gzip
 import json
@@ -83,7 +83,7 @@ def test_export_writes_the_layer_and_the_panel_grid(sfcfg, tmp_path):
     paths = DataPaths(tmp_path / "data")
     for y in range(1996, 2026):
         sf = np.zeros((3, NY, NX), "f4")
-        sf[0, 4, 7] = 0.002 if y < 2011 else 0.0  # 15 of 30 years
+        sf[0, 4, 7] = 0.003 if y < 2011 else 0.0  # 15 of 30 years
         write_year(paths.snowfall_raw / f"sf_00utc_{y}_dec25-27.nc", y, sf)
     land = np.ones((NY, NX), bool)
     land[0] = False
@@ -94,7 +94,7 @@ def test_export_writes_the_layer_and_the_panel_grid(sfcfg, tmp_path):
     assert ly["kind"] == "probability" and ly["definition"] == "snowfall"
     assert ly["window"] == "1996_2025" and ly["threshold"] == sfcfg.default_threshold["id"]
     assert (web / ly["url"]).exists()
-    assert block["amount_mm_we"] == 1.0 and block["window"] == "1996_2025"
+    assert block["amount_mm_we"] == 2.0 and block["window"] == "1996_2025"
     g = block["grid"]
     assert (g["nx"], g["ny"], g["nodata"]) == (NX, NY, 255)
     arr = np.frombuffer(gzip.decompress((web / g["url"]).read_bytes()), "uint8").reshape(NY, NX)

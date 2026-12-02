@@ -38,10 +38,10 @@ class FakeSource:
             rsn = np.full((NY, NX), 400.0, "float32")
             lsm = np.ones((NY, NX), "float32")
             lsm[SEA] = 0.0
-            # snowfall since the run start: 2 mm w.e. on 25 Dec in members 1-20 at SNOWY
+            # snowfall since the run start: 3 mm w.e. on 25 Dec in members 1-20 at SNOWY
             sf = np.zeros((NY, NX), "float32")
             if m <= 20 and run + timedelta(hours=step) >= datetime(2026, 12, 26, tzinfo=UTC):
-                sf[SNOWY] = 0.002
+                sf[SNOWY] = 0.003
             for p, a in (("sd", sd), ("rsn", rsn), ("lsm", lsm), ("sf", sf)):
                 if p in params:
                     out[(p, m)] = a
@@ -96,7 +96,7 @@ def test_a_run_covering_all_days_gives_counts_per_rule_and_threshold(fcfg, tmp_p
     snow = f["snowfall"]
     assert snow["layer"]["url"].endswith("forecast__snowfall.pmtiles")
     assert (tmp_path / snow["layer"]["url"]).stat().st_size > 0
-    assert snow["amount_mm_we"] == 1.0
+    assert snow["amount_mm_we"] == 2.0
     assert grid["snowfall", None][SNOWY] == 20
     assert grid["snowfall", None][THIN] == 0
 
