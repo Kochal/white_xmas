@@ -17,20 +17,20 @@ everywhere on Earth, hour by hour, back to 1950.
   9 km cell**: "5 cm" therefore means "5 cm of snow on average across the cell", which is not the
   same as snow depth at one spot.
 - **Time period covered:** every 24, 25 and 26 December from **1950 to 2025** (76 years).
-- **Daily values:** we download the official _daily statistics_ product
+- **Daily values:** we download the official *daily statistics* product
   (`derived-era5-land-daily-statistics`), which averages the 24 hourly values of each day. A day
   is a **UTC calendar day** (see limitations).
 - **Land only:** ERA5-Land also simulates snow on lakes and coastal water. Cells that are mostly
   sea or lake (land-sea mask below 0.5, or lake cover of 0.5 or more) are left blank, so Lake
   Michigan or Lake Ladoga show as water rather than as land with little snow.
 
-Snow depth is stored rounded _down_ to whole centimetres, and thresholds are whole centimetres,
+Snow depth is stored rounded *down* to whole centimetres, and thresholds are whole centimetres,
 so "at least 5 cm" means exactly that.
 
 ## What counts as a white Christmas
 
 A grid cell has a white Christmas in a given year when ERA5-Land's daily-mean snow depth reaches the
-5 cm threshold. Otherwise the year counts as _green_: no snow, or too little.
+5 cm threshold. Otherwise the year counts as *green*: no snow, or too little.
 
 ### The threshold: 5 cm, calibrated to weather stations (default)
 
@@ -46,11 +46,11 @@ ERA5-Land**, which best matches "at least 1 cm measured at a weather station" (s
 
 ### The three rules
 
-| Rule                                | Condition                                | Notes                                                 |
-| ----------------------------------- | ---------------------------------------- | ----------------------------------------------------- |
-| **Snow on Christmas Day** (default) | on 25 December                           | "Snow on the ground on Christmas Day."                |
-| **Snow on all three days**          | on each of 24, 25 and 26 December        | The German Weather Service (DWD) rule; the strictest. |
-| **Snow on any of the three days**   | on at least one of 24, 25 or 26 December | The most lenient.                                     |
+| Rule | Condition | Notes |
+| --- | --- | --- |
+| **Snow on Christmas Day** (default) | on 25 December | "Snow on the ground on Christmas Day." |
+| **Snow on all three days** | on each of 24, 25 and 26 December | The German Weather Service (DWD) rule; the strictest. |
+| **Snow on any of the three days** | on at least one of 24, 25 or 26 December | The most lenient. |
 
 The **probability** of a white Christmas is the share of years in a period that were white. For
 example, 30 % over 1996–2025 means 9 of those 30 Christmases were white.
@@ -74,18 +74,17 @@ the calibration.
   station (valley towns under a mountain cell, such as Sion).
 - **Result:**
 
-  | ERA5-Land threshold  | Mean difference to stations | Typical error per station |
-  | -------------------- | --------------------------- | ------------------------- |
-  | ≥ 1 cm (raw)         | +24.3 percentage points     | 24.3 pp                   |
-  | ≥ 4 cm               | +4.6 pp                     | 9.0 pp                    |
-  | **≥ 5 cm (default)** | **+0.3 pp**                 | **8.1 pp**                |
-  | ≥ 6 cm               | −2.4 pp                     | 8.4 pp                    |
+  | ERA5-Land threshold | Mean difference to stations | Typical error per station |
+  | --- | --- | --- |
+  | ≥ 1 cm (raw) | +24.3 percentage points | 24.3 pp |
+  | ≥ 4 cm | +4.6 pp | 9.0 pp |
+  | **≥ 5 cm (default)** | **+0.3 pp** | **8.1 pp** |
+  | ≥ 6 cm | −2.4 pp | 8.4 pp |
 
   At 5 cm, ERA5-Land and the station agree on white or green in 84 % of station-years. Repeating
   the choice 30 times, each time leaving one station out, picks 5 cm 29 times and 6 cm once.
   Using the morning measurement instead of the daily mean (06 UTC in Europe, 12–13 UTC in North
   America) changes the difference by less than one percentage point.
-
 - **Scope:** the 30 stations are in Europe and North America, between 40° and 70° N, from sea level
   to 1,611 m (Denver). The calibration is not tested for high mountains, other climates or the
   Southern Hemisphere, where 25 December is midsummer. Individual places can still be off by about
@@ -95,7 +94,7 @@ the calibration.
 ## Periods
 
 - **1950–2025:** the full record.
-- **1961–1990 and 1996–2025:** two 30-year "climate normals", for a _then versus now_ comparison.
+- **1961–1990 and 1996–2025:** two 30-year "climate normals", for a *then versus now* comparison.
 - **Decades** ending in the latest year: 2016–2025, 2006–2015, …, 1956–1965.
 
 A probability is shown only where at least 80 % of the years in the period have data, which in
@@ -173,7 +172,8 @@ Shown as 100 %, these areas would dominate the map and say nothing about Christm
 is treated as **glacier** when both:
 
 1. ERA5-Land's own glacier mask covers at least half of the cell, and
-2. it had at least 1 cm of snow on at least one of the three days in **every** year from 1950 to 2025.
+2. it had at least 1 cm of snow on at least one of the three days in **every** year from 1950 to
+   2025.
 
 Glacier cells are drawn **hatched grey** (grey lines on light grey) on every map layer and flagged
 in the place panel, and they are left out of the country averages. The other hatching on the site,
@@ -225,14 +225,14 @@ days ahead. It is refreshed with every new run, twice a day.
   Wetterdienst) over all years 1950–2025 in which both exist (a median of 56 years per station).
   A station year counts as snowy when at least 1 cm of new snow was reported for one of 24–26
   December.
-  - _Matching the days._ A station value is the reading of the 24 hours before the observation.
+  - *Matching the days.* A station value is the reading of the 24 hours before the observation.
     German stations read in the morning (about 06 UTC) and date it that day, so snow that fell on
     24 December is reported on the 25th: we compare the model's 24–26 December (UTC days) with
     the readings of 25–27 December. In North America observing times vary (airport stations use
     local calendar days, volunteers read at different hours); there the readings of 24–26
     December agree better with the model (83% of years against 80%), so we keep those. Per source we use the matching under
     which station and model agree in more years.
-  - _Result._ ERA5-Land's ≥ 1 mm water equivalent, the first choice (1 mm of water is about 1 cm
+  - *Result.* ERA5-Land's ≥ 1 mm water equivalent, the first choice (1 mm of water is about 1 cm
     of fresh snow), happened too often: in 7 percentage points more years than the stations
     report (10 in Germany, 6.5 in North America; correlation across stations 0.87). Models tend
     to produce light snowfall too often, and an observer may not record a thin layer that has
@@ -240,7 +240,7 @@ days ahead. It is refreshed with every new run, twice a day.
     on average (−1.8 percentage points, mean absolute difference 8 points; 1.5 mm gives +2.1). By
     source, 1.5 mm fits North America best and 2 mm Germany. Over 1996–2025 alone (238 stations),
     2 mm is again the best (−1.9 points). The site uses 2 mm.
-  - _Robustness._ Leaving out one station at a time picks 2 mm in 264 of 266 cases. That shows the
+  - *Robustness.* Leaving out one station at a time picks 2 mm in 264 of 266 cases. That shows the
     choice doesn't hinge on a few stations, not that 2 mm is right everywhere: the two regions
     each prefer a different amount (North America 1.5 mm, Germany 2 mm; Germany 3 mm without the
     day matching), and at a single place the share can differ from the station's by 10 points or
@@ -258,7 +258,6 @@ days ahead. It is refreshed with every new run, twice a day.
   day the forecast arrives and shows no numbers. After that it is updated twice a day. The run of
   24 December, 00 UTC is the last one that covers all three days from their start, so from
   Christmas Eve on the site keeps that run and calls it the final forecast.
-
 - **Coasts and lakes.** The forecast model counts a 25 km cell as sea when less than half of it is
   land, which takes in places such as Tallinn, Edinburgh or Duluth. There the place panel uses the
   nearest land cell of the forecast within two cells (about 50 km) and says so.
@@ -334,10 +333,10 @@ straight from NASA when the tab is opened.
 - ERA5-Land: Muñoz Sabater, J. (2019): ERA5-Land hourly data from 1950 to present. Copernicus
   Climate Change Service (C3S) Climate Data Store (CDS). DOI: 10.24381/cds.e2161bac. Muñoz-Sabater,
   J. et al. (2021): ERA5-Land: a state-of-the-art global reanalysis dataset for land applications.
-  _Earth System Science Data_ 13, 4349–4383. DOI: 10.5194/essd-13-4349-2021.
-- Snow-depth bias of ERA5-Land in the literature: Monteiro, D. and Morin, S. (2023), _The
-  Cryosphere_ 17, 3617–3660, DOI: 10.5194/tc-17-3617-2023; Stachura, G. and Ustrnul, Z. (2026),
-  _The Cryosphere_ 20, 2295–2315, DOI: 10.5194/tc-20-2295-2026.
+  *Earth System Science Data* 13, 4349–4383. DOI: 10.5194/essd-13-4349-2021.
+- Snow-depth bias of ERA5-Land in the literature: Monteiro, D. and Morin, S. (2023), *The
+  Cryosphere* 17, 3617–3660, DOI: 10.5194/tc-17-3617-2023; Stachura, G. and Ustrnul, Z. (2026),
+  *The Cryosphere* 20, 2295–2315, DOI: 10.5194/tc-20-2295-2026.
 - Weather stations: Menne, M. J. et al., Global Historical Climatology Network – Daily
   (GHCN-Daily), NOAA National Centers for Environmental Information.
 - New snow in Germany (snowfall station check): based on data from Deutscher Wetterdienst
@@ -349,5 +348,5 @@ straight from NASA when the tab is opened.
   Browse Services (GIBS), part of NASA's Earth Science Data and Information System (ESDIS). VIIRS
   NOAA-20 NDSI snow cover. NASA does not endorse this site.
 
-To cite this dataset: _White Christmas: probability of snow at Christmas from ERA5-Land, 1950–2025,
-data version as shown on the site. https://github.com/Kochal/white_xmas_.
+To cite this dataset: *White Christmas: probability of snow at Christmas from ERA5-Land, 1950–2025,
+data version as shown on the site. https://github.com/Kochal/white_xmas*.
