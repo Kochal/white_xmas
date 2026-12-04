@@ -26,7 +26,8 @@ const KINDS: TabKind[] = [
 	'projection',
 	'projection_change',
 	'forecast',
-	'forecast_normal'
+	'forecast_normal',
+	'snow_now'
 ];
 
 const finite = (s: string | undefined) => {

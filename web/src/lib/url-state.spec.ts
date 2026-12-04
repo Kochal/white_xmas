@@ -26,6 +26,10 @@ describe('URL state', () => {
 		expect(p('layer=forecast_normal')).toBe('forecast_normal');
 	});
 
+	it('keeps the Snow now view', () => {
+		expect(parseUrlState(new URLSearchParams('layer=snow_now')).selection.kind).toBe('snow_now');
+	});
+
 	it('ignores malformed values instead of failing', () => {
 		const s = parseUrlState(new URLSearchParams('map=abc&at=95,10&layer=bogus&def=x'));
 		expect(s.view).toBeUndefined();

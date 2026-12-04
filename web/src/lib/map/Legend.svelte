@@ -18,6 +18,9 @@
 		pending?: boolean;
 		/** Snow-falling amount in mm water equivalent (forecast.snowfall / manifest.snowfall). */
 		snowfallMm?: number;
+		/** Snow now: satellite snow cover of `snowDay` (null: not available, undefined: loading). */
+		snowNow?: boolean;
+		snowDay?: string | null;
 	}
 
 	let {
@@ -30,7 +33,9 @@
 		members = 0,
 		snowfall = false,
 		pending = false,
-		snowfallMm = undefined
+		snowfallMm = undefined,
+		snowNow = false,
+		snowDay = undefined
 	}: Props = $props();
 	let more = $state(false);
 
@@ -98,7 +103,26 @@
 			{more ? 'Less' : 'Key'}
 		</button>
 	</div>
-	{#if colormap && layer}
+	{#if snowNow}
+		{#if snowDay === null}
+			<p class="unit always" data-testid="snow-now-unavailable">
+				The satellite map can't be loaded right now. Please try again later.
+			</p>
+		{:else}
+			<ul class="keys classes" data-testid="snow-now-key">
+				<li><span class="swatch snow"></span> Snow</li>
+				<li><span class="swatch bare"></span> No snow</li>
+				<li><span class="swatch cloud"></span> Cloud or no data</li>
+			</ul>
+			<p class="unit">
+				Seen from space on one day. Under cloud there may be snow.
+				<a href={resolve('/methodology') + '#snow-now'}>About this map</a>
+			</p>
+			<ul class="keys">
+				<li><span class="swatch none"></span> No colour: water</li>
+			</ul>
+		{/if}
+	{:else if colormap && layer}
 		<div class="bar" style:background={gradient} aria-hidden="true"></div>
 		<div class="ticks" aria-hidden="true">
 			{#each ticks as t (t.pos)}
@@ -188,6 +212,13 @@
 		.legend:not(.more) .plain {
 			display: none;
 		}
+		/* Snow now: the three classes always show, so gaps aren't read as no snow */
+		.legend:not(.more) .keys.classes {
+			display: grid;
+		}
+		.legend:not(.more) .unit.always {
+			display: block;
+		}
 	}
 	.titles {
 		flex: 1;
@@ -258,6 +289,20 @@
 	}
 	.hatch-light {
 		background: repeating-linear-gradient(135deg, #5a5a5a 0 2px, #f7f7f7 2px 6px);
+	}
+	/* the colours of satellite.ts SNOW_NOW_COLORS, on a light ground */
+	.snow {
+		background: rgb(39 116 214 / 0.92);
+	}
+	.bare {
+		background: rgb(93 138 91 / 0.43);
+	}
+	.cloud {
+		background: rgb(150 156 166 / 0.63);
+	}
+	.classes {
+		margin-bottom: 2px;
+		color: var(--text);
 	}
 	.none {
 		background: transparent;

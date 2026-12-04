@@ -11,6 +11,7 @@
 	import PlaceSearch from '#lib/components/PlaceSearch.svelte';
 	import Legend from '#lib/map/Legend.svelte';
 	import MapView from '#lib/map/MapView.svelte';
+	import { pickSnowDay } from '#lib/map/satellite.ts';
 	import {
 		NOT_LOCATED,
 		canLocate,
@@ -68,6 +69,16 @@
 	let mapView = $state<ReturnType<typeof MapView> | null>(null);
 
 	const layer = $derived<Layer | null>(manifest ? resolveLayer(manifest, selection) : null);
+	const snowNow = $derived(selection.kind === 'snow_now');
+	/** Snow now: the day shown; undefined until asked (only once the tab is picked, so GIBS
+	 *  gets no request otherwise), null when GIBS has neither day. */
+	let snowDay = $state<string | null | undefined>(undefined);
+	let snowAsked = false;
+	$effect(() => {
+		if (!snowNow || snowAsked) return;
+		snowAsked = true;
+		pickSnowDay(new Date(), (url) => fetch(url)).then((d) => (snowDay = d));
+	});
 	const kinds = $derived<TabKind[]>(
 		manifest ? availableKinds(manifest, selection.definition, selection.threshold) : []
 	);
@@ -119,6 +130,7 @@
 	);
 	const definition = $derived(manifest?.definitions.find((d) => d.id === selection.definition));
 	const legendTitle = $derived.by(() => {
+		if (snowNow) return 'Snow now';
 		if (selection.kind === 'forecast' && forecast && !layer)
 			return `Christmas ${forecast.season} forecast`;
 		if (!layer || !definition) return definition?.label ?? '';
@@ -143,6 +155,7 @@
 			: (forecast?.snowfall?.amount_mm_we ?? manifest?.snowfall?.amount_mm_we)
 	);
 	const legendSubtitle = $derived.by(() => {
+		if (snowNow) return snowDay ? `Satellite, ${dayLabel(snowDay)}` : '';
 		if (!definition) return '';
 		if (isForecast(selection.kind) && selection.period === 'snowfall')
 			return `Dec 24–26 · ${snowfallAmount(snowfallMm)}`;
@@ -362,6 +375,7 @@
 			bind:this={mapView}
 			dataBase={DATA_BASE}
 			{layer}
+			snowDay={snowNow ? (snowDay ?? null) : null}
 			{view}
 			selected={at}
 			attribution={forecast ? `${ERA5_ATTRIBUTION} · ${ECMWF_ATTRIBUTION}` : ERA5_ATTRIBUTION}
@@ -497,40 +511,50 @@
 							{/each}
 						</fieldset>
 					{/if}
-					<div class="selects">
-						<label>
-							<span>Definition</span>
-							<select
-								value={selection.definition}
-								disabled={isForecast(selection.kind) && selection.period === 'snowfall'}
-								onchange={(e) => setSelection({ definition: e.currentTarget.value })}
-							>
-								{#each manifest.definitions as d (d.id)}
-									<option value={d.id}>{d.label}</option>
-								{/each}
-							</select>
-						</label>
-						<label>
-							<span>
-								{isFuture(selection.kind)
-									? 'Warming'
-									: isForecast(selection.kind)
-										? 'Show'
-										: 'Period'}
-							</span>
-							<select
-								value={selection.period}
-								disabled={periods.length === 0}
-								onchange={(e) => setSelection({ period: e.currentTarget.value })}
-							>
-								{#each periods as p (p.value)}
-									<option value={p.value}>{p.label}</option>
-								{:else}
-									<option value="">No map layer</option>
-								{/each}
-							</select>
-						</label>
-					</div>
+					{#if snowNow}
+						<p class="level-note" data-testid="snow-now-note">
+							{snowDay
+								? `What satellites saw on ${dayLabel(snowDay)}. Grey: clouds hid the ground.`
+								: snowDay === null
+									? 'The satellite map is not available right now.'
+									: 'Loading the satellite map…'}
+						</p>
+					{:else}
+						<div class="selects">
+							<label>
+								<span>Definition</span>
+								<select
+									value={selection.definition}
+									disabled={isForecast(selection.kind) && selection.period === 'snowfall'}
+									onchange={(e) => setSelection({ definition: e.currentTarget.value })}
+								>
+									{#each manifest.definitions as d (d.id)}
+										<option value={d.id}>{d.label}</option>
+									{/each}
+								</select>
+							</label>
+							<label>
+								<span>
+									{isFuture(selection.kind)
+										? 'Warming'
+										: isForecast(selection.kind)
+											? 'Show'
+											: 'Period'}
+								</span>
+								<select
+									value={selection.period}
+									disabled={periods.length === 0}
+									onchange={(e) => setSelection({ period: e.currentTarget.value })}
+								>
+									{#each periods as p (p.value)}
+										<option value={p.value}>{p.label}</option>
+									{:else}
+										<option value="">No map layer</option>
+									{/each}
+								</select>
+							</label>
+						</div>
+					{/if}
 					{#if fcPending}
 						<p class="level-note forecast-note" data-testid="forecast-pending">{fcPending}</p>
 					{:else if fcNote}
@@ -563,6 +587,8 @@
 				snowfall={selection.period === 'snowfall'}
 				{snowfallMm}
 				pending={!!fcPending}
+				{snowNow}
+				{snowDay}
 			/>
 		</div>
 	{/if}
@@ -688,6 +714,8 @@
 	}
 	.kinds {
 		display: flex;
+		/* six tabs: on the narrowest phones the last one moves to a second row */
+		flex-wrap: wrap;
 		margin: 0;
 		padding: 2px;
 		border: 0;
@@ -695,11 +723,13 @@
 		border-radius: 8px;
 	}
 	.kinds label {
-		flex: 1;
+		flex: 1 1 auto;
 		position: relative;
-		padding: 6px 4px;
+		min-width: 0;
+		padding: 6px 2px;
+		white-space: nowrap;
 		text-align: center;
-		font-size: 0.86rem;
+		font-size: 0.82rem;
 		border-radius: 6px;
 		cursor: pointer;
 		color: var(--muted);
