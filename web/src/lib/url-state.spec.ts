@@ -51,12 +51,18 @@ describe('URL state', () => {
 			selection: {},
 			at,
 			place: 'Your location',
-			private: true
+			hideAt: true,
+			hideView: true
 		});
 		// the map centre would give the position away too (the map flies there)
 		expect(qs).toBe('');
-		// a map click afterwards is an ordinary, shareable selection
-		expect(serializeUrlState({ view, selection: {}, at })).toContain('at=48.1374%2C11.5755');
+		// locate, then a map click elsewhere: the clicked point is shared, the flown centre is not
+		const click = { lat: 47.0824, lon: 8.9827 };
+		expect(serializeUrlState({ view, selection: {}, at: click, hideView: true })).toBe(
+			'?at=47.0824%2C8.9827'
+		);
+		// locate, then close: nothing
+		expect(serializeUrlState({ view, selection: {}, hideView: true })).toBe('');
 	});
 
 	it('leaves out what is not set', () => {

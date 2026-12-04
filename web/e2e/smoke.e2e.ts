@@ -128,7 +128,7 @@ test('Future: change vs today keeps the warming level and explains the hatching'
 	await expect(legend.getByRole('heading', { name: 'Change vs today' })).toBeVisible();
 	const key = legend.getByRole('button', { name: 'Key' });
 	if (await key.isVisible()) await key.click();
-	await expect(legend).toContainText('fewer than 2 in 3 models agree on the direction of change');
+	await expect(legend).toContainText('the models disagree on up or down');
 	await expect(legend.getByTestId('legend-ends')).toContainText('fewer');
 	await expect(legend).not.toContainText(/\b(brown|blue|red)\b/i);
 });
@@ -181,7 +181,8 @@ test('calibrated only: no threshold switch, and old th=raw links open calibrated
 	await page.goto('/?th=raw&at=48.1374,11.5755&place=Munich');
 	const panel = page.getByTestId('place-panel');
 	await expect(panel.getByTestId('headline')).toBeVisible();
-	await expect(panel.getByTestId('threshold-note')).toContainText('Calibrated: 5 cm');
+	await expect(panel).toContainText('Snow on the ground on 25 December.');
+	await expect(panel.getByTestId('how-link')).toHaveText('How we calculate this');
 	await expect(panel).not.toContainText('raw ERA5-Land');
 	await expect(panel).not.toContainText('at least 1 cm of snow');
 
@@ -216,6 +217,48 @@ test('Use my location: selects the position without putting it in the URL', asyn
 	expect(page.url()).not.toMatch(/at=|map=|47\.07|8\.65/);
 });
 
+test('Use my location, then close: the map centre still stays out of the URL', async ({
+	page,
+	context
+}) => {
+	await context.grantPermissions(['geolocation']);
+	await context.setGeolocation({ latitude: 47.0712, longitude: 8.6531 });
+	await page.goto('/');
+	await expect(page).toHaveURL(/layer=probability/);
+	await page.getByRole('button', { name: 'Use my location' }).click();
+	const panel = page.getByTestId('place-panel');
+	await expect(panel.getByRole('heading', { name: 'Your location' })).toBeVisible();
+	await page.waitForTimeout(2500); // the flight to the position ends
+	await panel.getByRole('button', { name: 'Close details' }).click();
+	await expect(panel).toHaveCount(0);
+	await page.waitForTimeout(800);
+	expect(page.url()).not.toMatch(/map=|at=|47\.07|8\.65/);
+});
+
+test('Use my location, then a map click: the clicked point is shared, not the position', async ({
+	page,
+	context,
+	isMobile
+}) => {
+	test.skip(isMobile, 'the place sheet covers the map on a phone');
+	await context.grantPermissions(['geolocation']);
+	await context.setGeolocation({ latitude: 47.0712, longitude: 8.6531 });
+	await page.goto('/');
+	await expect(page).toHaveURL(/layer=probability/);
+	await page.getByRole('button', { name: 'Use my location' }).click();
+	await expect(page.getByRole('heading', { name: 'Your location' })).toBeVisible();
+	await page.waitForTimeout(2500);
+	await page.locator('.maplibregl-canvas').click({ position: { x: 600, y: 500 } });
+	await expect(page).toHaveURL(/at=/);
+	await page.waitForTimeout(800);
+	expect(page.url()).not.toMatch(/map=|47\.07|8\.65/);
+	// a zoom by the visitor is their own choice again
+	const box = (await page.locator('.maplibregl-canvas').boundingBox())!;
+	await page.mouse.move(box.x + 500, box.y + 400);
+	await page.mouse.wheel(0, 300);
+	await expect(page).toHaveURL(/map=/);
+});
+
 test('Use my location: a denied permission shows a short message, no dialog', async ({
 	page,
 	context
@@ -243,7 +286,7 @@ test('Use my location: a denied permission shows a short message, no dialog', as
 test('forecast: the Forecast tab shows member counts next to the usual odds', async ({ page }) => {
 	test.skip(REAL, 'fixture forecast');
 	await page.goto('/?layer=forecast&period=depth&at=48.1374,11.5755&place=Munich');
-	await expect(page.getByTestId('forecast-note')).toContainText('ECMWF run 12 Dec, 00 UTC');
+	await expect(page.getByTestId('forecast-note')).toContainText('Forecast of 12 Dec');
 	const fc = page.getByTestId('place-panel').getByTestId('panel-forecast');
 	await expect(fc.getByTestId('forecast-depth')).toContainText(/\d+ of 50 runs \(\d+%\)/);
 	await expect(fc.getByTestId('forecast-depth')).toContainText(/Usually \d+%/);
@@ -251,7 +294,7 @@ test('forecast: the Forecast tab shows member counts next to the usual odds', as
 	// the normal of the same rule and threshold, one click away
 	const layersToggle = page.getByRole('button', { name: 'Map layers' });
 	if (await layersToggle.isVisible()) await layersToggle.click();
-	await page.getByTestId('forecast-modes').getByText('Normal 1996–2025').click();
+	await page.getByTestId('forecast-modes').getByText('Usual 1996–2025').click();
 	await expect(page).toHaveURL(/layer=forecast_normal/);
 });
 
@@ -260,25 +303,24 @@ test('forecast: glaciers are greyed out on snow-depth maps, not on snow falling'
 }) => {
 	test.skip(REAL, 'fixture forecast');
 	await page.goto('/?layer=forecast&period=depth');
-	await expect(page.getByLabel('Legend')).toContainText('Glacier');
+	await expect(page.getByLabel('Legend')).toContainText('glacier');
 	await page.goto('/?layer=forecast&period=snowfall');
-	await expect(page.getByLabel('Legend')).toContainText('snowfall');
-	await expect(page.getByLabel('Legend')).not.toContainText('Glacier');
+	await expect(page.getByLabel('Legend')).toContainText('fresh snow');
+	await expect(page.getByLabel('Legend')).not.toContainText('glacier');
 });
 
 test('forecast: snow falling sits next to its ERA5-Land normal', async ({ page }) => {
 	test.skip(REAL, 'fixture snowfall normal');
 	await page.goto('/?layer=forecast&period=snowfall&at=48.1374,11.5755&place=Munich');
 	const fc = page.getByTestId('place-panel').getByTestId('panel-forecast');
-	await expect(fc.getByTestId('forecast-snowfall')).toContainText(
-		/Usually \d+% \(1996–2025, ERA5-Land\)/
-	);
+	await expect(fc.getByTestId('forecast-snowfall')).toContainText(/Usually \d+%\./);
+	await expect(fc).not.toContainText(/water equivalent|UTC|ERA5/);
 	const layersToggle = page.getByRole('button', { name: 'Map layers' });
 	if (await layersToggle.isVisible()) await layersToggle.click();
-	await page.getByTestId('forecast-modes').getByText('Normal 1996–2025').click();
+	await page.getByTestId('forecast-modes').getByText('Usual 1996–2025').click();
 	await expect(page).toHaveURL(/layer=forecast_normal/);
 	await expect(page).toHaveURL(/period=snowfall/);
-	await expect(page.getByLabel('Legend')).toContainText('mm water equivalent of snowfall');
+	await expect(page.getByLabel('Legend')).toContainText('about 1 cm of fresh snow');
 });
 
 test('forecast: on a model glacier the panel says so instead of 50 of 50 runs', async ({
@@ -319,7 +361,7 @@ test('forecast: before Christmas is in range it says when, with no numbers', asy
 	await expect(fc).not.toContainText(/of 50 runs/);
 	// the snow-falling normal is there before the forecast is
 	await expect(fc.getByTestId('forecast-snowfall')).toContainText(
-		/forecast from 12 Dec\.\s+Usually \d+% of years have at least 2 mm/
+		/forecast from 12 Dec\.\s+Usually \d+% of years have at least about 1 cm of fresh snow/
 	);
 });
 
@@ -335,11 +377,8 @@ test('forecast: the normal keeps its own amount when forecast.json uses another'
 	});
 	await page.goto('/?layer=forecast&period=snowfall&at=48.1374,11.5755&place=Munich');
 	const snow = page.getByTestId('place-panel').getByTestId('forecast-snowfall');
-	await expect(snow).toContainText('have at least 1 mm water equivalent');
-	await expect(snow).toContainText(/Usually \d+% of years have at least 2 mm/);
-	await expect(page.getByLabel('Legend')).toContainText('≥ 1 mm water equivalent');
-	await page.goto('/?layer=forecast_normal&period=snowfall');
-	await expect(page.getByLabel('Legend')).toContainText('≥ 2 mm water equivalent');
+	await expect(snow).toContainText(/show at least about 1 cm of fresh snow/);
+	await expect(snow).toContainText(/Usually \d+% \(counted with a slightly different amount\)/);
 });
 
 test('forecast: without forecast.json there is no Forecast tab', async ({ page }) => {

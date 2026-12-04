@@ -11,8 +11,15 @@
 	import PlaceSearch from '#lib/components/PlaceSearch.svelte';
 	import Legend from '#lib/map/Legend.svelte';
 	import MapView from '#lib/map/MapView.svelte';
-	import { thresholdById } from '#lib/data/manifest.ts';
-	import { canLocate, locate, locateErrorText } from '#lib/geolocate.ts';
+	import {
+		NOT_LOCATED,
+		canLocate,
+		locate,
+		locateErrorText,
+		nextPrivacy,
+		type PrivacyEvent
+	} from '#lib/geolocate.ts';
+	import { snowfallPhrase } from '#lib/format/plain.ts';
 	import {
 		FUTURE_MODE_LABELS,
 		KIND_LABELS,
@@ -66,7 +73,6 @@
 	const modes = $derived(
 		manifest ? futureModes(manifest, selection.definition, selection.threshold) : []
 	);
-	const threshold = $derived(manifest ? thresholdById(manifest, selection.threshold) : null);
 	const tabOf = (k: TabKind): TabKind =>
 		isFuture(k) ? 'projection' : isForecast(k) ? 'forecast' : k;
 	const forecast = $derived(manifest?.forecast ?? null);
@@ -85,16 +91,19 @@
 		if (!forecast || selection.kind !== 'forecast') return '';
 		const from = forecast.available_from[fcRule];
 		if (!from) return '';
-		const what = selection.period === 'snowfall' ? 'snow falling on Dec 24–26' : definition?.short;
-		return `The forecast for ${what} comes on ${dayLabel(from)}, when Christmas is within the ECMWF ensemble's 15-day range.`;
+		const what =
+			selection.period === 'snowfall'
+				? 'snow falling on Dec 24–26'
+				: definition?.label.toLowerCase();
+		return `The forecast for ${what} comes on ${dayLabel(from)}: forecasts reach only 15 days ahead.`;
 	});
 	const fcNote = $derived.by(() => {
 		if (!forecast || selection.kind !== 'forecast' || fcPending) return '';
 		const n = forecast.run.members ?? 0;
-		const base = `${runLabel(forecast)}, ${n} ensemble runs.`;
+		const base = `${runLabel(forecast)}, ${n} runs of a weather model.`;
 		return selection.period === 'snowfall'
-			? `${base} At least ${snowfallMm} mm water equivalent of snowfall (matched to about 1 cm of fresh snow at weather stations) on at least one of Dec 24–26, in UTC days: a different question from snow on the ground. ${leadNote(forecast, fcRule)}`
-			: `${base} Model snow depth, not ERA5-Land. ${leadNote(forecast, fcRule)}`;
+			? `${base} Snow falling: ${snowfallPhrase()}, whether or not it stays. ${leadNote(forecast, fcRule)}`
+			: `${base} ${leadNote(forecast, fcRule)}`;
 	});
 	const levelNote = $derived(
 		manifest && isFuture(selection.kind) ? warmingLevelNote(manifest, selection.period) : ''
@@ -125,28 +134,17 @@
 			projection_change: 'Change vs today'
 		}[layer.kind];
 	});
-	/** The snowfall amount of what the map shows: the normal's from the data bundle, the
-	 *  forecast's from forecast.json (they can differ until a new bundle is released). */
-	const snowfallMm = $derived(
-		selection.kind === 'forecast_normal'
-			? (manifest?.snowfall?.amount_mm_we ?? forecast?.snowfall?.amount_mm_we ?? 2)
-			: (forecast?.snowfall?.amount_mm_we ?? manifest?.snowfall?.amount_mm_we ?? 2)
-	);
 	const legendSubtitle = $derived.by(() => {
 		if (!definition) return '';
 		if (isForecast(selection.kind) && selection.period === 'snowfall')
-			return `Dec 24–26 · ≥ ${snowfallMm} mm water equivalent`;
+			return 'Dec 24–26 · about 1 cm of fresh snow';
 		const period = isForecast(selection.kind)
 			? selection.kind === 'forecast' && forecast
 				? runLabel(forecast)
 				: fcNormalLabel
 			: (periods.find((p) => p.value === selection.period)?.label ?? '');
-		// the site shows the calibrated threshold only (D-8); the subtitle still names it
-		const th =
-			threshold && threshold.station_equivalent_cm !== undefined
-				? `calibrated, ≥ ${threshold.cm} cm`
-				: '';
-		return [period, definition.short, th].filter(Boolean).join(' · ');
+		// the calibration (5 cm in ERA5-Land) is explained on /methodology, not in the legend
+		return [period, definition.short].filter(Boolean).join(' · ');
 	});
 	const baselineLabel = $derived(
 		manifest?.windows.find((w) => w.id === manifest?.projections.baseline_window)?.label ?? ''
@@ -154,19 +152,25 @@
 	const fixture = $derived(manifest?.data_version.includes('fixture') ?? false);
 	const glaciers = $derived(manifest?.glacier_style === 'hatched');
 
-	/** The selection came from "Use my location": kept out of the URL until a map click. */
-	let located = $state(false);
+	/** What "Use my location" keeps out of the URL (see nextPrivacy). */
+	let privacy = $state(NOT_LOCATED);
+	const privacyOn = (e: PrivacyEvent) => (privacy = nextPrivacy(privacy, e));
 	let locating = $state(false);
 	let locateError = $state<string | null>(null);
 	let locatable = $state(false);
+	let mapReady = $state(false);
+	/** Bumped by every selection, so a slow geolocation answer can't replace a newer choice. */
+	let selectionSeq = 0;
 
 	async function useMyLocation() {
-		if (locating) return;
+		if (locating || !mapReady) return;
 		locating = true;
 		locateError = null;
+		const seq = ++selectionSeq;
 		try {
 			const p = await locate();
-			located = true;
+			if (seq !== selectionSeq) return; // the visitor clicked the map or picked a place meanwhile
+			privacyOn('located');
 			// the nearest land cell, as for a searched place: a coast can fall in a sea cell
 			select(p.lon, p.lat, { name: 'Your location', detail: '' }, 2);
 			mapView?.flyTo(p.lon, p.lat, 8);
@@ -224,7 +228,8 @@
 	}
 
 	function pickPlace(p: Place) {
-		located = false;
+		selectionSeq++;
+		privacyOn('search-pick');
 		locateError = null;
 		select(p.lon, p.lat, placeLabel(p), 2);
 		mapView?.flyTo(p.lon, p.lat, 7);
@@ -232,7 +237,8 @@
 	}
 
 	function closePanel() {
-		located = false;
+		selectionSeq++;
+		privacyOn('close');
 		at = null;
 		label = null;
 		lookup = null;
@@ -265,7 +271,8 @@
 			selection,
 			at: at ?? undefined,
 			place: label?.name,
-			private: located
+			hideAt: privacy.hideAt,
+			hideView: privacy.hideView
 		});
 		if (!ready) return;
 		clearTimeout(urlTimer);
@@ -351,10 +358,15 @@
 			selected={at}
 			attribution={forecast ? `${ERA5_ATTRIBUTION} · ${ECMWF_ATTRIBUTION}` : ERA5_ATTRIBUTION}
 			onselect={(lon, lat) => {
-				located = false;
+				selectionSeq++;
+				privacyOn('map-click');
 				select(lon, lat, null);
 			}}
-			onviewchange={(v) => (view = v)}
+			onviewchange={(v, user) => {
+				view = v;
+				privacyOn(user ? 'user-move' : 'move');
+			}}
+			onready={() => (mapReady = true)}
 		/>
 	{/if}
 
@@ -374,7 +386,7 @@
 						aria-label="Use my location"
 						title="Use my location"
 						aria-busy={locating}
-						disabled={locating}
+						disabled={locating || !mapReady}
 						data-testid="locate"
 						onclick={useMyLocation}
 					>
@@ -475,7 +487,7 @@
 											syncRadios(e.currentTarget, (v) => v === selection.kind);
 										}}
 									/>
-									{k === 'forecast' ? `${forecast?.season} forecast` : `Normal ${fcNormalLabel}`}
+									{k === 'forecast' ? `${forecast?.season} forecast` : `Usual ${fcNormalLabel}`}
 								</label>
 							{/each}
 						</fieldset>
@@ -542,11 +554,9 @@
 				subtitle={legendSubtitle}
 				{glaciers}
 				{baselineLabel}
-				{threshold}
 				members={forecast?.run.members ?? 0}
 				snowfall={selection.period === 'snowfall'}
 				pending={!!fcPending}
-				{snowfallMm}
 			/>
 		</div>
 	{/if}

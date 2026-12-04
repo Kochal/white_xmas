@@ -15,12 +15,10 @@ export interface UrlState {
 	selection: Partial<Selection>;
 	at?: { lat: number; lon: number };
 	place?: string;
-	/**
-	 * The selection came from the browser's geolocation ("Use my location"): neither it nor the
-	 * map centre (which flew there) goes into the URL, so a shared link never carries the
-	 * visitor's position. A map click afterwards is an ordinary selection again.
-	 */
-	private?: boolean;
+	/** Leave out `at=`/`place=`: the selection is the visitor's geolocated position. */
+	hideAt?: boolean;
+	/** Leave out `map=`: the camera is still where it flew to the geolocated position. */
+	hideView?: boolean;
 }
 
 const KINDS: TabKind[] = [
@@ -68,14 +66,14 @@ export function serializeUrlState(state: UrlState): string {
 	if (s.definition) p.set('def', s.definition);
 	if (s.kind) p.set('layer', s.kind);
 	if (s.period) p.set('period', s.period);
-	if (state.view && !state.private)
+	if (state.view && !state.hideView)
 		p.set(
 			'map',
 			`${Number(state.view.zoom.toFixed(2))}/${state.view.lat.toFixed(4)}/${state.view.lon.toFixed(4)}`
 		);
-	if (state.at && !state.private)
+	if (state.at && !state.hideAt)
 		p.set('at', `${state.at.lat.toFixed(4)},${state.at.lon.toFixed(4)}`);
-	if (state.at && state.place && !state.private) p.set('place', state.place);
+	if (state.at && state.place && !state.hideAt) p.set('place', state.place);
 	const qs = p.toString();
 	return qs ? `?${qs}` : '';
 }

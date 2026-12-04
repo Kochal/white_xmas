@@ -1,6 +1,8 @@
 <script lang="ts">
-	import type { Colormap, Layer, Threshold } from '#lib/data/manifest.ts';
+	import type { Colormap, Layer } from '#lib/data/manifest.ts';
+	import { resolve } from '$app/paths';
 	import { inTenYears, signed } from '#lib/format/format.ts';
+	import { snowfallPhrase } from '#lib/format/plain.ts';
 
 	interface Props {
 		layer: Layer | null;
@@ -10,14 +12,10 @@
 		glaciers: boolean;
 		/** Label of the projections' baseline window (manifest.projections.baseline_window). */
 		baselineLabel?: string;
-		/** The selected snow-depth threshold (contract v1.5). */
-		threshold?: Threshold | null;
 		/** Forecast (contract v1.7): ensemble size, snowfall view, not in range yet. */
 		members?: number;
 		snowfall?: boolean;
 		pending?: boolean;
-		/** Snow-falling amount in mm water equivalent (forecast.snowfall / manifest.snowfall). */
-		snowfallMm?: number;
 	}
 
 	let {
@@ -27,11 +25,9 @@
 		subtitle,
 		glaciers,
 		baselineLabel = '',
-		threshold = null,
 		members = 0,
 		snowfall = false,
-		pending = false,
-		snowfallMm = 2
+		pending = false
 	}: Props = $props();
 	let more = $state(false);
 
@@ -66,32 +62,22 @@
 		if (!layer) return '';
 		switch (layer.kind) {
 			case 'probability':
-				if (layer.definition === 'snowfall')
-					return `Share of years with at least ${snowfallMm} mm water equivalent of snowfall (matched to about 1 cm of fresh snow at weather stations) on at least one of Dec 24–26 (ERA5-Land).`;
-				return `Share of years with ${depthPhrase}. 30% means ${inTenYears(30)}.`;
+				if (layer.definition === 'snowfall') return `Share of years with ${snowfallPhrase()}.`;
+				return `Share of years with snow on the ground. 30% means ${inTenYears(30)}.`;
 			case 'projection':
-				return `Share of years with ${depthPhrase}. 30% means ${inTenYears(30)}.`;
+				return `Share of years with snow on the ground. 30% means ${inTenYears(30)}.`;
 			case 'change':
-				return 'Change in percentage points (pp) between the two periods.';
+				return 'Change between the two periods, in percentage points: 40% → 25% is −15.';
 			case 'trend':
-				return 'Linear trend in percentage points (pp) per decade.';
+				return 'Change per decade since 1950, in percentage points.';
 			case 'projection_change':
-				return `Projected change in percentage points (pp) compared with today${baselineLabel ? ` (${baselineLabel})` : ''}.`;
+				return `Change compared with today${baselineLabel ? ` (${baselineLabel})` : ''}, in percentage points.`;
 			case 'forecast':
 				return snowfall
-					? `Share of the ${members} ECMWF ensemble runs with at least ${snowfallMm} mm water equivalent of snowfall (matched to about 1 cm of fresh snow at weather stations) on at least one of Dec 24–26.`
-					: `Share of the ${members} ECMWF ensemble runs with at least ${threshold?.cm ?? ''} cm of snow on the ground (model snow depth).`;
+					? `Share of the ${members} forecast runs with ${snowfallPhrase()}.`
+					: `Share of the ${members} forecast runs with snow on the ground.`;
 		}
 	});
-	const depthPhrase = $derived(
-		threshold
-			? `at least ${threshold.cm} cm of snow in ERA5-Land${
-					threshold.station_equivalent_cm !== undefined
-						? ` (≈ ${threshold.station_equivalent_cm} cm at a weather station)`
-						: ''
-				}`
-			: 'snow on the ground'
-	);
 	// Colours come from the manifest, so the ends of the scale are named by meaning, not colour.
 	const signedScale = $derived(
 		layer?.kind === 'change' || layer?.kind === 'trend' || layer?.kind === 'projection_change'
@@ -130,25 +116,27 @@
 				</span>
 			</div>
 		{/if}
-		<p class="unit">{caption}</p>
+		<p class="unit">
+			{caption}
+			<a href={resolve('/methodology')}>How we calculate this</a>
+		</p>
 		<ul class="keys">
 			{#if layer.kind === 'trend' && layer.hatch_insignificant}
-				<li><span class="swatch hatch-light"></span> Hatched: not statistically significant</li>
+				<li><span class="swatch hatch-light"></span> Hatched: could be chance</li>
 			{/if}
 			{#if layer.kind === 'projection_change' && layer.hatch_disagreement}
 				<li>
-					<span class="swatch hatch-light"></span> Hatched: fewer than 2 in 3 models agree on the direction
-					of change
+					<span class="swatch hatch-light"></span> Hatched: the models disagree on up or down
 				</li>
 			{/if}
 			{#if glaciers && !snowfall && layer.definition !== 'snowfall'}
-				<li><span class="swatch glacier"></span> Glacier: snow every year, not coloured</li>
+				<li><span class="swatch glacier"></span> Hatched grey: glacier, snow all year</li>
 			{/if}
 			<li><span class="swatch none"></span> No colour: ocean or no data</li>
 		</ul>
 	{:else if pending}
 		<p class="unit" data-testid="legend-pending">
-			No forecast yet: Christmas is not within the 15-day forecast range.
+			No forecast yet: forecasts reach only 15 days ahead.
 		</p>
 	{:else}
 		<p class="unit">There's no map layer for this combination. Click a place to see its numbers.</p>

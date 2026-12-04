@@ -32,3 +32,40 @@ export function locate(timeoutMs = 15_000): Promise<Position> {
 		)
 	);
 }
+
+/**
+ * What "Use my location" keeps out of the shareable URL, and for how long.
+ *
+ * - `at=`/`place=`: while the selection is the located point; a map click or a search pick
+ *   replaces it, closing the panel removes it.
+ * - `map=`: the camera flew to the visitor's position, so the centre stays out of the URL until
+ *   the camera moves for another reason: a pan or zoom by the visitor, or a search pick's flight
+ *   once it has arrived. A map click or closing the panel doesn't move the camera, so `map=`
+ *   stays out then too.
+ */
+export interface LocatePrivacy {
+	hideAt: boolean;
+	hideView: boolean;
+	/** a search pick flies away: the next camera stop is no longer the located position */
+	flyingAway: boolean;
+}
+
+export const NOT_LOCATED: LocatePrivacy = { hideAt: false, hideView: false, flyingAway: false };
+
+export type PrivacyEvent = 'located' | 'map-click' | 'search-pick' | 'close' | 'user-move' | 'move';
+
+export function nextPrivacy(p: LocatePrivacy, e: PrivacyEvent): LocatePrivacy {
+	switch (e) {
+		case 'located':
+			return { hideAt: true, hideView: true, flyingAway: false };
+		case 'map-click':
+		case 'close':
+			return { ...p, hideAt: false };
+		case 'search-pick':
+			return { hideAt: false, hideView: p.hideView, flyingAway: p.hideView };
+		case 'user-move':
+			return { hideAt: p.hideAt, hideView: false, flyingAway: false };
+		case 'move':
+			return p.flyingAway ? { ...p, hideView: false, flyingAway: false } : p;
+	}
+}

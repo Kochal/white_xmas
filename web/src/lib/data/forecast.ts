@@ -212,9 +212,10 @@ export function dayLabel(iso: string): string {
 	return `${d} ${MONTHS[m - 1] ?? ''}`.trim();
 }
 
-/** "ECMWF run 12 Dec, 00 UTC" */
+/** "Forecast of 12 Dec" (the 00 UTC run), "Forecast of 12 Dec, midday run" (12 UTC). */
 export function runLabel(f: Forecast): string {
-	return `ECMWF run ${dayLabel(f.run.time)}, ${f.run.time.slice(11, 13)} UTC`;
+	const hour = f.run.time.slice(11, 13);
+	return `Forecast of ${dayLabel(f.run.time)}${hour && hour !== '00' ? ', midday run' : ''}`;
 }
 
 /** "31 of 50 runs (62%)" */
@@ -226,18 +227,17 @@ const DAY_MS = 86_400_000;
 
 /**
  * How much to trust the forecast, from how far ahead the run looks: "12–14 days ahead, …",
- * or, from the frozen Christmas Eve run on, "Final forecast (run 24 Dec, 00 UTC) …".
+ * or, from the frozen Christmas Eve run on, "Final forecast, made on Christmas Eve."
  */
 export function leadNote(f: Forecast, rule = 'any_day', now: Date = new Date()): string {
 	const run = Date.parse(f.run.time);
 	const first = Date.parse(`${f.days[0]}T00:00:00Z`);
 	const last = Date.parse(`${f.days[f.days.length - 1]}T00:00:00Z`);
 	if (!Number.isFinite(run) || !Number.isFinite(first) || !Number.isFinite(last)) return '';
-	const runName = `run ${dayLabel(f.run.time)}, ${f.run.time.slice(11, 13)} UTC`;
 	if (run >= first) {
 		return now.getTime() >= last + DAY_MS
-			? `Final forecast (${runName}); Christmas is over.`
-			: `Final forecast (${runName}), made on Christmas Eve.`;
+			? 'Final forecast, made on Christmas Eve; Christmas is over.'
+			: 'Final forecast, made on Christmas Eve.';
 	}
 	// the rule's own days, each counted to the last hour it needs: 18 UTC for the daily-mean
 	// depth (00, 06, 12, 18 UTC), 00 UTC of the next day for the day's snowfall total
@@ -252,5 +252,5 @@ export function leadNote(f: Forecast, rule = 'any_day', now: Date = new Date()):
 	const ahead = a === b ? `${a} days ahead` : `${a}–${b} days ahead`;
 	if (a >= 10) return `${ahead}, a forecast is only a little better than the usual odds.`;
 	if (a >= 5) return `${ahead}, a forecast shifts the odds but can still change a lot.`;
-	return `${ahead}, the forecast is fairly firm, though model snow can differ from what you see.`;
+	return `${ahead}, the forecast is fairly firm, though the model can still be off locally.`;
 }

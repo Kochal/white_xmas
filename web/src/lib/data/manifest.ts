@@ -295,13 +295,6 @@ export function thresholdById(m: Manifest, id: string | undefined): Threshold {
 	return m.thresholds.find((t) => t.id === id) ?? defaultThreshold(m);
 }
 
-/** Short label for the switch: "Calibrated to stations" or "Raw ERA5-Land (1 cm)". */
-export function thresholdShortLabel(t: Threshold): string {
-	return t.station_equivalent_cm !== undefined
-		? 'Calibrated to stations'
-		: `Raw ERA5-Land (${t.cm} cm)`;
-}
-
 /** "Calibrated: 5 cm in ERA5-Land ≈ 1 cm at a weather station.", or null without calibration. */
 export function thresholdNote(m: Manifest, t: Threshold = defaultThreshold(m)): string | null {
 	const s = t.station_equivalent_cm;
