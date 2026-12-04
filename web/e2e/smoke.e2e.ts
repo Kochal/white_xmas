@@ -302,6 +302,42 @@ test('Use my location, then close and zoom in (button, keys): the position stays
 	for (const u of urls) expect(u).not.toMatch(/map=/);
 });
 
+test('Use my location, then close and drag: no at=, and no centre near the position', async ({
+	page,
+	context,
+	isMobile
+}) => {
+	test.skip(isMobile, 'a mouse drag');
+	await context.grantPermissions(['geolocation']);
+	await context.setGeolocation({ latitude: 47.0712, longitude: 8.6531 });
+	await page.goto('/');
+	await expect(page).toHaveURL(/layer=probability/);
+	await page.getByRole('button', { name: 'Use my location' }).click();
+	const panel = page.getByTestId('place-panel');
+	await expect(panel.getByRole('heading', { name: 'Your location' })).toBeVisible();
+	await page.waitForTimeout(2500); // the flight to the position ends
+	await panel.getByRole('button', { name: 'Close details' }).click();
+	await expect(panel).toHaveCount(0);
+	const box = (await page.locator('.maplibregl-canvas').boundingBox())!;
+	const x = box.x + box.width / 2;
+	const y = box.y + box.height / 2;
+	await page.mouse.move(x, y);
+	await page.mouse.down();
+	await page.mouse.move(x - 250, y, { steps: 20 });
+	await page.mouse.up();
+	const urls = await urlsDuring(page, 1500);
+	for (const u of urls) expect(u).not.toMatch(/at=/);
+	for (const u of urls) {
+		const m = /map=([\d.]+)%2F(-?[\d.]+)%2F(-?[\d.]+)/.exec(u);
+		if (!m) continue;
+		const dLat = Number(m[2]) - 47.0712;
+		const dLon = (Number(m[3]) - 8.6531) * Math.cos((47.0712 * Math.PI) / 180);
+		expect(Math.hypot(dLat, dLon)).toBeGreaterThanOrEqual(0.25);
+	}
+	// the drag moved the map about 0.5 degrees: the centre is shared, at one decimal
+	expect(page.url()).toMatch(/map=[\d.]+%2F47\.\d000%2F\d+\.\d000/);
+});
+
 test('a wheel at the zoom limit before Use my location does not leak the position', async ({
 	page,
 	context,
