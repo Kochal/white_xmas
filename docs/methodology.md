@@ -193,6 +193,16 @@ The search list uses all places with at least 15,000 inhabitants from GeoNames. 
 value of the grid cell it lies in. A coastal place whose cell is classed as sea or lake uses the
 nearest land cell within two cells (about 20 km); places with no land cell that close are left out.
 
+## The falling snow on the map
+
+The snowflakes are decoration, not data: read the colours and the place panel for numbers. Flakes
+fall where the map shows a chance of snow, and more of them where the chance is higher (none below
+5 %, over sea, where data is missing, or on glaciers). On the Change and Trend tabs, and on the
+Future tab's "Change vs today" view, the snow follows the chance itself: the later period of the
+change, the trend's period, or the projected chance at the same warming level. If the data has no
+such chance map, no snow falls. The animation can be switched off under the map layers, and it
+stays off when your device asks for reduced motion.
+
 ## Christmas forecast
 
 From about 11 December the map has a **Forecast** tab for this year's Christmas. It comes from
