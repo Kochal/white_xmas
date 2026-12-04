@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { onMount, tick, untrack } from 'svelte';
-	import { goto } from '$app/navigation';
+	import { beforeNavigate, goto } from '$app/navigation';
 	import { DATA_BASE } from '#lib/config.ts';
 	import type { Layer, Manifest } from '#lib/data/manifest.ts';
 	import { dayLabel, leadNote, runLabel } from '#lib/data/forecast.ts';
@@ -341,6 +341,16 @@
 
 	// keep the URL in sync (debounced), so every view is shareable
 	let urlTimer: ReturnType<typeof setTimeout> | undefined;
+	// Set while a navigation away from the map is under way. On Back, window.location already
+	// shows the next page while the map stays mounted until that page has loaded; a sync firing
+	// then would write the map's query onto the next page's path and cancel the navigation.
+	let leaving = false;
+	beforeNavigate(({ to, complete }) => {
+		if (to?.route.id === '/') return; // the map's own URL updates, or another map view
+		leaving = true;
+		clearTimeout(urlTimer);
+		complete.catch(() => (leaving = false)); // navigation cancelled: still on the map
+	});
 	$effect(() => {
 		const qs = serializeUrlState({
 			// a centre near the visitor's located position stays out of the URL (shareableView)
@@ -350,9 +360,10 @@
 			place: label?.name,
 			hideAt: privacy.hideAt
 		});
-		if (!ready) return;
+		if (!ready || leaving) return;
 		clearTimeout(urlTimer);
 		urlTimer = setTimeout(() => {
+			if (leaving) return;
 			const url = `${window.location.pathname}${qs}`;
 			if (url !== `${window.location.pathname}${window.location.search}`) {
 				// The URL comes from window.location.pathname, which already carries the base path.
