@@ -49,6 +49,13 @@ test('snow follows client-side navigation: off on the map, on again on a text pa
 	await expect(page.locator(snow)).toBeAttached();
 });
 
+test('no snow on a text page once Snow animation is switched off on the map', async ({ page }) => {
+	await page.addInitScript(() => localStorage.setItem('wx-snow-animation', 'off'));
+	await page.goto('/about');
+	await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+	await expect(page.locator(snow)).toHaveCount(0);
+});
+
 test.describe('with reduced motion', () => {
 	test.use({ reducedMotion: 'reduce' });
 	test('no snow on a text page', async ({ page }) => {

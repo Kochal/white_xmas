@@ -1,11 +1,13 @@
 <!--
 	D-14: small snowflakes fall behind the text pages. Moving the pointer (or dragging a finger)
 	pushes and swirls nearby flakes; they then settle back to falling. Not shown at all with
-	prefers-reduced-motion; paused while the tab is hidden. Decorative: aria-hidden, no events.
+	prefers-reduced-motion or when "Snow animation" is switched off on the map; paused while the
+	tab is hidden. Decorative: aria-hidden, no events.
 -->
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { flakeCount, makeFlake, step, type Flake, type Pointer } from '#lib/snow/field.ts';
+	import { SNOW_STORAGE_KEY, snowAnimationOn } from '#lib/snow/preference.ts';
 
 	/** The pointer stops stirring the snow this long after it last moved, ms. */
 	const IDLE_MS = 250;
@@ -17,10 +19,25 @@
 
 	onMount(() => {
 		const reduce = matchMedia('(prefers-reduced-motion: reduce)');
-		const sync = () => (enabled = !reduce.matches);
+		const storage = () => {
+			try {
+				return localStorage; // reading it can throw where site data is blocked
+			} catch {
+				return undefined;
+			}
+		};
+		const sync = () => (enabled = !reduce.matches && snowAnimationOn(storage()));
+		// the switch flipped on the map in another tab
+		const onStorage = (e: StorageEvent) => {
+			if (e.key === SNOW_STORAGE_KEY || e.key === null) sync();
+		};
 		sync();
 		reduce.addEventListener('change', sync);
-		return () => reduce.removeEventListener('change', sync);
+		addEventListener('storage', onStorage);
+		return () => {
+			reduce.removeEventListener('change', sync);
+			removeEventListener('storage', onStorage);
+		};
 	});
 
 	$effect(() => {
