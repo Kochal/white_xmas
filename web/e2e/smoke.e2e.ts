@@ -29,6 +29,17 @@ test('map loads, search "Munich" opens the panel with a year strip', async ({ pa
 	await page.keyboard.press('ArrowRight');
 	await expect(strip.getByTestId('year-detail')).toContainText('1988:');
 	await expect(strip.getByRole('table')).toHaveCount(1);
+	// D-12: snow depth only for white years; a green year just says green
+	await expect(strip.getByRole('button', { name: /: green/ }).first()).toHaveAttribute(
+		'aria-label',
+		/^\d{4}: green$/
+	);
+	await expect(strip.getByRole('button', { name: /: white/ }).first()).toHaveAttribute(
+		'aria-label',
+		/^\d{4}: white \(≥? ?\d+ cm on Dec 25\)$/
+	);
+	// D-12: the rule names leave out "(DWD)" on the site
+	await expect(panel.locator('select.def, label.def select').first()).not.toContainText('DWD');
 
 	// the selection is in the URL, so the view can be shared
 	await expect(page).toHaveURL(/place=Munich/);

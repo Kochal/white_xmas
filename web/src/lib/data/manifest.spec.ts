@@ -84,6 +84,12 @@ describe('parseManifest', () => {
 		expect(m.projections.warming_levels).toEqual([]);
 	});
 
+	it('shows rule names without "(DWD)" on the site (D-12; the methodology names the rule)', () => {
+		const m = parseManifest(sampleManifest());
+		expect(m.definitions.map((d) => d.label)).toContain('Snow on all three days');
+		expect(m.definitions.some((d) => d.label.includes('DWD'))).toBe(false);
+	});
+
 	it('rejects an unknown schema version with a readable error', () => {
 		expect(() => parseManifest({ ...sampleManifest(), schema_version: 2 })).toThrow(
 			/schema_version 2/
