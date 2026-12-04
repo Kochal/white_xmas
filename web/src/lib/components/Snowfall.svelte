@@ -9,6 +9,8 @@
 
 	/** The pointer stops stirring the snow this long after it last moved, ms. */
 	const IDLE_MS = 250;
+	/** On touch screens (phones, tablets) the snow is drawn at most 30 times a second, to save battery. */
+	const COARSE_FRAME_MS = 1000 / 30;
 
 	let enabled = $state(false);
 	let canvas: HTMLCanvasElement | undefined = $state();
@@ -42,10 +44,10 @@
 		const resize = () => {
 			width = el.clientWidth;
 			height = el.clientHeight;
-			const dpr = Math.min(devicePixelRatio || 1, 2);
-			el.width = Math.round(width * dpr);
-			el.height = Math.round(height * dpr);
-			ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+			// one backing pixel per CSS pixel: soft dots need no sharper canvas, and it keeps the
+			// raster cost low on high-density phone screens
+			el.width = Math.round(width);
+			el.height = Math.round(height);
 			const n = flakeCount(width, height);
 			while (flakes.length < n) flakes.push(makeFlake(width, height));
 			flakes.length = n;
@@ -75,7 +77,11 @@
 			if (t) move(t.clientX, t.clientY, e.timeStamp);
 		};
 
+		const coarse = matchMedia('(pointer: coarse)');
 		const draw = (now: number) => {
+			frame = requestAnimationFrame(draw);
+			// 30 fps on touch screens; the 4 ms slack keeps a 60 Hz display at every other frame
+			if (last && coarse.matches && now - last < COARSE_FRAME_MS - 4) return;
 			const dt = Math.min(0.05, last ? (now - last) / 1000 : 0);
 			last = now;
 			if (pointer && now - lastMove > IDLE_MS) pointer = null;
@@ -89,7 +95,6 @@
 				ctx.arc(f.x, f.y, f.r, 0, 6.283);
 				ctx.fill();
 			}
-			frame = requestAnimationFrame(draw);
 		};
 		const start = () => {
 			if (frame || document.hidden) return;

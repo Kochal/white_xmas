@@ -40,17 +40,16 @@ describe('wind around the pointer', () => {
 		expect(w.ax).toBeGreaterThan(0);
 	});
 
-	it('swirls: flakes on either side of a moving pointer turn opposite ways', () => {
-		// pointer moving right; flakes above and below circulate in opposite directions
+	it('swirls: flakes ahead of and behind a moving pointer turn opposite ways', () => {
+		// pointer moving right. Ahead of it and behind it, the push and the drag are purely
+		// sideways, so any vertical push is the swirl: one way ahead, the other way behind.
 		const moving: Pointer = { x: 100, y: 100, vx: 800, vy: 0 };
-		const above = windAt(moving, 100, 60);
-		const below = windAt(moving, 100, 140);
-		const restAbove = windAt(still(100, 100), 100, 60);
-		const restBelow = windAt(still(100, 100), 100, 140);
-		// the swirl adds a sideways component of opposite sign on each side beyond the drag
-		const swirlAbove = above.ax - restAbove.ax;
-		const swirlBelow = below.ax - restBelow.ax;
-		expect(swirlAbove).not.toBeCloseTo(swirlBelow, 3);
+		const ahead = windAt(moving, 140, 100);
+		const behind = windAt(moving, 60, 100);
+		expect(ahead.ay).toBeGreaterThan(0);
+		expect(behind.ay).toBeLessThan(0);
+		// a resting pointer does not swirl
+		expect(windAt(still(100, 100), 140, 100).ay).toBeCloseTo(0, 9);
 	});
 });
 
