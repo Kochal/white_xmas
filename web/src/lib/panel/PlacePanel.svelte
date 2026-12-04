@@ -206,13 +206,15 @@
 						<p data-testid="forecast-snowfall">
 							Snow falling: forecast from {dayLabel(fc.available_from.snowfall)}.
 							{#if sfNormal}
-								<span class="muted">Usually {sfNormal.pct}% of years have {snowfallPhrase()}.</span>
+								<span class="muted">
+									Usually {sfNormal.pct}% of years have {snowfallPhrase(sfNormal.mm)}.
+								</span>
 							{/if}
 						</p>
 					{:else if fcSnow && fcSnow.count !== null}
 						<p data-testid="forecast-snowfall">
 							Snow falling: <strong>{forecastSummary(fcSnow.count, fcMembers)}</strong>
-							show {snowfallPhrase()}{lookup?.forecastMoved
+							show {snowfallPhrase(fc.snowfall?.amount_mm_we)}{lookup?.forecastMoved
 								? ' (nearest land in the forecast)'
 								: ''}.
 							{#if sfNormal && sfNormal.mm === (fc.snowfall?.amount_mm_we ?? 2)}

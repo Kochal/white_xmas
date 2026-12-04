@@ -1,11 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-	NOT_LOCATED,
-	canLocate,
-	locateErrorText,
-	nextPrivacy,
-	type PrivacyEvent
-} from './geolocate';
+import { NOT_LOCATED, canLocate, locateErrorText, nextPrivacy, shareableView } from './geolocate';
 
 describe('Use my location', () => {
 	it('is offered only in a secure context with the Geolocation API', () => {
@@ -25,29 +19,43 @@ describe('Use my location', () => {
 });
 
 describe('Use my location keeps the position out of the URL', () => {
-	const run = (...events: PrivacyEvent[]) =>
-		events.reduce((p, e) => nextPrivacy(p, e), NOT_LOCATED);
+	const home = { lat: 47.0712, lon: 8.6531 };
+	const located = nextPrivacy(NOT_LOCATED, { kind: 'located', point: home });
+	const view = (lat: number, lon: number, zoom = 8) => ({ lat, lon, zoom });
 
-	it('hides the point and the map centre right after locating', () => {
-		expect(run('located', 'move')).toEqual({ hideAt: true, hideView: true, flyingAway: false });
+	it('hides the selected point until another selection or a close', () => {
+		expect(located.hideAt).toBe(true);
+		for (const kind of ['map-click', 'search-pick', 'close'] as const)
+			expect(nextPrivacy(located, { kind })).toEqual({ point: home, hideAt: false });
 	});
-	it('locate, then close: the map centre is still the position', () => {
-		expect(run('located', 'move', 'close')).toMatchObject({ hideAt: false, hideView: true });
+
+	it('leaves map= out while the centre is near the position, however the camera got there', () => {
+		// the flight, a close, a zoom button, keys or the wheel: the centre stays on the position
+		expect(shareableView(located, view(47.0712, 8.6531))).toBeUndefined();
+		expect(shareableView(located, view(47.0712, 8.6531, 10))).toBeUndefined();
+		expect(shareableView(located, view(47.0712, 8.6531, 1))).toBeUndefined();
+		// a small drag (about 3 km) or a few km more
+		expect(shareableView(located, view(47.0899, 8.6119))).toBeUndefined();
+		expect(shareableView(located, view(47.25, 8.85))).toBeUndefined();
+		// also after the panel was closed: the point stays known for the visit
+		expect(
+			shareableView(nextPrivacy(located, { kind: 'close' }), view(47.07, 8.65))
+		).toBeUndefined();
 	});
-	it('locate, then a map click: the clicked point is shared, the centre is not', () => {
-		expect(run('located', 'move', 'map-click')).toMatchObject({ hideAt: false, hideView: true });
-		expect(run('located', 'move', 'map-click', 'close')).toMatchObject({ hideView: true });
+
+	it('writes a centre further away at one decimal only', () => {
+		expect(shareableView(located, view(48.1374, 11.5755, 7.25))).toEqual(view(48.1, 11.6, 7.3));
+		expect(shareableView(located, view(47.6, 8.6531))).toEqual(view(47.6, 8.7));
 	});
-	it('a pan or zoom by the visitor ends it', () => {
-		expect(run('located', 'move', 'user-move')).toMatchObject({ hideView: false });
-		expect(run('located', 'move', 'map-click', 'user-move')).toEqual(NOT_LOCATED);
+
+	it('works across the date line', () => {
+		const p = nextPrivacy(NOT_LOCATED, { kind: 'located', point: { lat: 65, lon: 179.95 } });
+		expect(shareableView(p, view(65, -179.95))).toBeUndefined();
 	});
-	it('a search pick ends it once its flight has arrived, not before', () => {
-		const picked = run('located', 'move', 'search-pick');
-		expect(picked).toMatchObject({ hideAt: false, hideView: true });
-		expect(nextPrivacy(picked, 'move')).toEqual(NOT_LOCATED);
-	});
-	it('without a locate nothing is hidden', () => {
-		expect(run('map-click', 'search-pick', 'move', 'close')).toEqual(NOT_LOCATED);
+
+	it('without a locate the view is shared as it is', () => {
+		const v = view(47.0712, 8.6531);
+		expect(shareableView(NOT_LOCATED, v)).toBe(v);
+		expect(nextPrivacy(NOT_LOCATED, { kind: 'close' })).toEqual(NOT_LOCATED);
 	});
 });

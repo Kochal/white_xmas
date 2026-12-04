@@ -11,8 +11,7 @@
 		selected: { lon: number; lat: number } | null;
 		attribution: string;
 		onselect: (lon: number, lat: number) => void;
-		/** `user`: the visitor panned or zoomed (not a flyTo from the page). */
-		onviewchange: (view: View, user: boolean) => void;
+		onviewchange: (view: View) => void;
 		/** The map has loaded and can fly. */
 		onready?: () => void;
 	}
@@ -158,21 +157,9 @@
 					const c = m.getCenter();
 					onselect(c.lng, c.lat);
 				});
-				// Whether the visitor moved the camera (pan, zoom, keys), not a flyTo from the page.
-				// A scroll zoom ends from a timer, so its moveend has no originalEvent: remember the
-				// start instead.
-				let userMove = false;
-				const markUser = (e: { originalEvent?: unknown }) => {
-					if (e.originalEvent) userMove = true;
-				};
-				m.on('movestart', markUser);
-				m.on('wheel', () => (userMove = true));
-				m.on('dragstart', () => (userMove = true));
-				m.on('moveend', (e) => {
+				m.on('moveend', () => {
 					const c = m.getCenter();
-					const user = userMove || !!e.originalEvent;
-					userMove = false;
-					onviewchange({ zoom: m.getZoom(), lat: c.lat, lon: c.lng }, user);
+					onviewchange({ zoom: m.getZoom(), lat: c.lat, lon: c.lng });
 				});
 				m.on('error', (e) => {
 					if (!basemapLoaded && !(e as { sourceId?: string }).sourceId) {

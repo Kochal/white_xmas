@@ -43,26 +43,18 @@ describe('URL state', () => {
 		).toBe('?def=christmas_day');
 	});
 
-	it('keeps a position from "Use my location" out of the shareable URL', () => {
-		const view = { zoom: 8, lat: 48.1, lon: 11.5 };
-		const at = { lat: 48.1374, lon: 11.5755 };
-		const qs = serializeUrlState({
-			view,
-			selection: {},
-			at,
-			place: 'Your location',
-			hideAt: true,
-			hideView: true
-		});
-		// the map centre would give the position away too (the map flies there)
-		expect(qs).toBe('');
-		// locate, then a map click elsewhere: the clicked point is shared, the flown centre is not
-		const click = { lat: 47.0824, lon: 8.9827 };
-		expect(serializeUrlState({ view, selection: {}, at: click, hideView: true })).toBe(
-			'?at=47.0824%2C8.9827'
-		);
-		// locate, then close: nothing
-		expect(serializeUrlState({ view, selection: {}, hideView: true })).toBe('');
+	it('leaves out the selected point when asked (Use my location)', () => {
+		const at = { lat: 47.0712, lon: 8.6531 };
+		expect(serializeUrlState({ selection: {}, at, place: 'Your location', hideAt: true })).toBe('');
+		// the map view is filtered before (shareableView in geolocate.ts)
+		expect(
+			serializeUrlState({
+				view: { zoom: 7.3, lat: 48.1, lon: 11.6 },
+				selection: {},
+				at,
+				hideAt: true
+			})
+		).toBe('?map=7.3%2F48.1000%2F11.6000');
 	});
 
 	it('leaves out what is not set', () => {

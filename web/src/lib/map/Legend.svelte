@@ -16,6 +16,8 @@
 		members?: number;
 		snowfall?: boolean;
 		pending?: boolean;
+		/** Snow-falling amount in mm water equivalent (forecast.snowfall / manifest.snowfall). */
+		snowfallMm?: number;
 	}
 
 	let {
@@ -27,7 +29,8 @@
 		baselineLabel = '',
 		members = 0,
 		snowfall = false,
-		pending = false
+		pending = false,
+		snowfallMm = undefined
 	}: Props = $props();
 	let more = $state(false);
 
@@ -62,7 +65,8 @@
 		if (!layer) return '';
 		switch (layer.kind) {
 			case 'probability':
-				if (layer.definition === 'snowfall') return `Share of years with ${snowfallPhrase()}.`;
+				if (layer.definition === 'snowfall')
+					return `Share of years with ${snowfallPhrase(snowfallMm)}.`;
 				return `Share of years with snow on the ground. 30% means ${inTenYears(30)}.`;
 			case 'projection':
 				return `Share of years with snow on the ground. 30% means ${inTenYears(30)}.`;
@@ -74,7 +78,7 @@
 				return `Change compared with today${baselineLabel ? ` (${baselineLabel})` : ''}, in percentage points.`;
 			case 'forecast':
 				return snowfall
-					? `Share of the ${members} forecast runs with ${snowfallPhrase()}.`
+					? `Share of the ${members} forecast runs with ${snowfallPhrase(snowfallMm)}.`
 					: `Share of the ${members} forecast runs with snow on the ground.`;
 		}
 	});

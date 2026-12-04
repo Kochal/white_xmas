@@ -17,8 +17,6 @@ export interface UrlState {
 	place?: string;
 	/** Leave out `at=`/`place=`: the selection is the visitor's geolocated position. */
 	hideAt?: boolean;
-	/** Leave out `map=`: the camera is still where it flew to the geolocated position. */
-	hideView?: boolean;
 }
 
 const KINDS: TabKind[] = [
@@ -66,7 +64,7 @@ export function serializeUrlState(state: UrlState): string {
 	if (s.definition) p.set('def', s.definition);
 	if (s.kind) p.set('layer', s.kind);
 	if (s.period) p.set('period', s.period);
-	if (state.view && !state.hideView)
+	if (state.view)
 		p.set(
 			'map',
 			`${Number(state.view.zoom.toFixed(2))}/${state.view.lat.toFixed(4)}/${state.view.lon.toFixed(4)}`

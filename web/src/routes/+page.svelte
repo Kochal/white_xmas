@@ -17,9 +17,10 @@
 		locate,
 		locateErrorText,
 		nextPrivacy,
+		shareableView,
 		type PrivacyEvent
 	} from '#lib/geolocate.ts';
-	import { snowfallPhrase } from '#lib/format/plain.ts';
+	import { rulePhrase, snowfallAmount, snowfallPhrase } from '#lib/format/plain.ts';
 	import {
 		FUTURE_MODE_LABELS,
 		KIND_LABELS,
@@ -94,7 +95,7 @@
 		const what =
 			selection.period === 'snowfall'
 				? 'snow falling on Dec 24–26'
-				: definition?.label.toLowerCase();
+				: definition && rulePhrase(definition.id, definition.label);
 		return `The forecast for ${what} comes on ${dayLabel(from)}: forecasts reach only 15 days ahead.`;
 	});
 	const fcNote = $derived.by(() => {
@@ -102,7 +103,7 @@
 		const n = forecast.run.members ?? 0;
 		const base = `${runLabel(forecast)}, ${n} runs of a weather model.`;
 		return selection.period === 'snowfall'
-			? `${base} Snow falling: ${snowfallPhrase()}, whether or not it stays. ${leadNote(forecast, fcRule)}`
+			? `${base} Snow falling: ${snowfallPhrase(forecast.snowfall?.amount_mm_we)}, whether or not it stays. ${leadNote(forecast, fcRule)}`
 			: `${base} ${leadNote(forecast, fcRule)}`;
 	});
 	const levelNote = $derived(
@@ -134,10 +135,17 @@
 			projection_change: 'Change vs today'
 		}[layer.kind];
 	});
+	/** The snowfall amount of what the map shows: the normal's from the data bundle, the
+	 *  forecast's from forecast.json (they can differ until a new bundle is released). */
+	const snowfallMm = $derived(
+		selection.kind === 'forecast_normal'
+			? (manifest?.snowfall?.amount_mm_we ?? forecast?.snowfall?.amount_mm_we)
+			: (forecast?.snowfall?.amount_mm_we ?? manifest?.snowfall?.amount_mm_we)
+	);
 	const legendSubtitle = $derived.by(() => {
 		if (!definition) return '';
 		if (isForecast(selection.kind) && selection.period === 'snowfall')
-			return 'Dec 24–26 · about 1 cm of fresh snow';
+			return `Dec 24–26 · ${snowfallAmount(snowfallMm)}`;
 		const period = isForecast(selection.kind)
 			? selection.kind === 'forecast' && forecast
 				? runLabel(forecast)
@@ -170,7 +178,7 @@
 		try {
 			const p = await locate();
 			if (seq !== selectionSeq) return; // the visitor clicked the map or picked a place meanwhile
-			privacyOn('located');
+			privacyOn({ kind: 'located', point: p });
 			// the nearest land cell, as for a searched place: a coast can fall in a sea cell
 			select(p.lon, p.lat, { name: 'Your location', detail: '' }, 2);
 			mapView?.flyTo(p.lon, p.lat, 8);
@@ -229,7 +237,7 @@
 
 	function pickPlace(p: Place) {
 		selectionSeq++;
-		privacyOn('search-pick');
+		privacyOn({ kind: 'search-pick' });
 		locateError = null;
 		select(p.lon, p.lat, placeLabel(p), 2);
 		mapView?.flyTo(p.lon, p.lat, 7);
@@ -238,7 +246,7 @@
 
 	function closePanel() {
 		selectionSeq++;
-		privacyOn('close');
+		privacyOn({ kind: 'close' });
 		at = null;
 		label = null;
 		lookup = null;
@@ -267,12 +275,12 @@
 	let urlTimer: ReturnType<typeof setTimeout> | undefined;
 	$effect(() => {
 		const qs = serializeUrlState({
-			view,
+			// a centre near the visitor's located position stays out of the URL (shareableView)
+			view: shareableView(privacy, view),
 			selection,
 			at: at ?? undefined,
 			place: label?.name,
-			hideAt: privacy.hideAt,
-			hideView: privacy.hideView
+			hideAt: privacy.hideAt
 		});
 		if (!ready) return;
 		clearTimeout(urlTimer);
@@ -359,13 +367,10 @@
 			attribution={forecast ? `${ERA5_ATTRIBUTION} · ${ECMWF_ATTRIBUTION}` : ERA5_ATTRIBUTION}
 			onselect={(lon, lat) => {
 				selectionSeq++;
-				privacyOn('map-click');
+				privacyOn({ kind: 'map-click' });
 				select(lon, lat, null);
 			}}
-			onviewchange={(v, user) => {
-				view = v;
-				privacyOn(user ? 'user-move' : 'move');
-			}}
+			onviewchange={(v) => (view = v)}
 			onready={() => (mapReady = true)}
 		/>
 	{/if}
@@ -556,6 +561,7 @@
 				{baselineLabel}
 				members={forecast?.run.members ?? 0}
 				snowfall={selection.period === 'snowfall'}
+				{snowfallMm}
 				pending={!!fcPending}
 			/>
 		</div>

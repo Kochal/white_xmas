@@ -34,38 +34,44 @@ export function locate(timeoutMs = 15_000): Promise<Position> {
 }
 
 /**
- * What "Use my location" keeps out of the shareable URL, and for how long.
+ * What "Use my location" keeps out of the shareable URL.
  *
- * - `at=`/`place=`: while the selection is the located point; a map click or a search pick
- *   replaces it, closing the panel removes it.
- * - `map=`: the camera flew to the visitor's position, so the centre stays out of the URL until
- *   the camera moves for another reason: a pan or zoom by the visitor, or a search pick's flight
- *   once it has arrived. A map click or closing the panel doesn't move the camera, so `map=`
- *   stays out then too.
+ * - `at=`/`place=`: while the selection is the located point. A map click or a search pick
+ *   replaces it, and closing the panel removes it.
+ * - `map=`: decided by where the camera is, not by who moved it (a zoom keeps the centre on the
+ *   position). For the rest of the visit, a centre within {@link NEAR_DEG} of the located point
+ *   is left out, and any other centre is written at one decimal (about 10 km).
  */
 export interface LocatePrivacy {
+	/** The position from the browser, kept only in this page. */
+	point: Position | null;
 	hideAt: boolean;
-	hideView: boolean;
-	/** a search pick flies away: the next camera stop is no longer the located position */
-	flyingAway: boolean;
 }
 
-export const NOT_LOCATED: LocatePrivacy = { hideAt: false, hideView: false, flyingAway: false };
+export const NOT_LOCATED: LocatePrivacy = { point: null, hideAt: false };
 
-export type PrivacyEvent = 'located' | 'map-click' | 'search-pick' | 'close' | 'user-move' | 'move';
+/** A centre this close to the located point (in degrees, longitude scaled by latitude) is left out. */
+export const NEAR_DEG = 0.25;
+
+export type PrivacyEvent =
+	{ kind: 'located'; point: Position } | { kind: 'map-click' | 'search-pick' | 'close' };
 
 export function nextPrivacy(p: LocatePrivacy, e: PrivacyEvent): LocatePrivacy {
-	switch (e) {
-		case 'located':
-			return { hideAt: true, hideView: true, flyingAway: false };
-		case 'map-click':
-		case 'close':
-			return { ...p, hideAt: false };
-		case 'search-pick':
-			return { hideAt: false, hideView: p.hideView, flyingAway: p.hideView };
-		case 'user-move':
-			return { hideAt: p.hideAt, hideView: false, flyingAway: false };
-		case 'move':
-			return p.flyingAway ? { ...p, hideView: false, flyingAway: false } : p;
-	}
+	if (e.kind === 'located') return { point: e.point, hideAt: true };
+	return p.hideAt ? { ...p, hideAt: false } : p;
+}
+
+/** The map view the URL may carry, or undefined to leave `map=` out. */
+export function shareableView<V extends Position & { zoom: number }>(
+	p: LocatePrivacy,
+	view: V | undefined
+): V | undefined {
+	if (!view || !p.point) return view;
+	const dLat = view.lat - p.point.lat;
+	let dLon = Math.abs(view.lon - p.point.lon) % 360;
+	if (dLon > 180) dLon = 360 - dLon;
+	dLon *= Math.cos((p.point.lat * Math.PI) / 180);
+	if (Math.hypot(dLat, dLon) < NEAR_DEG) return undefined;
+	const coarse = (v: number) => Math.round(v * 10) / 10;
+	return { ...view, lat: coarse(view.lat), lon: coarse(view.lon), zoom: coarse(view.zoom) };
 }

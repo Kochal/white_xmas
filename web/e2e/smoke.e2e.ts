@@ -195,6 +195,17 @@ test('calibrated only: no threshold switch, and old th=raw links open calibrated
 	await expect(page).not.toHaveURL(/th=/);
 });
 
+/** Every URL the address bar shows for `ms`, sampled every 100 ms. */
+async function urlsDuring(page: import('@playwright/test').Page, ms: number) {
+	const seen = new Set<string>();
+	for (let t = 0; t < ms; t += 100) {
+		seen.add(page.url());
+		await page.waitForTimeout(100);
+	}
+	return [...seen];
+}
+const HOME = /47\.07|8\.65|47\.1000%2C8\.7|map=[\d.]+%2F47\.0/;
+
 test('Use my location: selects the position without putting it in the URL', async ({
 	page,
 	context
@@ -212,9 +223,11 @@ test('Use my location: selects the position without putting it in the URL', asyn
 	const panel = page.getByTestId('place-panel');
 	await expect(panel.getByRole('heading', { name: 'Your location' })).toBeVisible();
 	await expect(panel.getByTestId('headline')).toBeVisible();
-	// wait past the URL debounce: neither at= nor the map centre carries the position
-	await page.waitForTimeout(800);
-	expect(page.url()).not.toMatch(/at=|map=|47\.07|8\.65/);
+	// through the flight and past the URL debounce: neither at= nor the map centre carries the
+	// position (the starting view may show until the flight ends; it is not the position)
+	const urls = await urlsDuring(page, 3000);
+	for (const u of urls) expect(u).not.toMatch(/at=|47\.07|8\.65/);
+	expect(page.url()).not.toMatch(/map=/);
 });
 
 test('Use my location, then close: the map centre still stays out of the URL', async ({
@@ -252,11 +265,72 @@ test('Use my location, then a map click: the clicked point is shared, not the po
 	await expect(page).toHaveURL(/at=/);
 	await page.waitForTimeout(800);
 	expect(page.url()).not.toMatch(/map=|47\.07|8\.65/);
-	// a zoom by the visitor is their own choice again
+});
+
+test('Use my location, then close and zoom in (button, keys): the position stays out', async ({
+	page,
+	context
+}) => {
+	await context.grantPermissions(['geolocation']);
+	await context.setGeolocation({ latitude: 47.0712, longitude: 8.6531 });
+	await page.goto('/');
+	await expect(page).toHaveURL(/layer=probability/);
+	await page.getByRole('button', { name: 'Use my location' }).click();
+	const panel = page.getByTestId('place-panel');
+	await expect(panel.getByRole('heading', { name: 'Your location' })).toBeVisible();
+	await page.waitForTimeout(2500);
+	await panel.getByRole('button', { name: 'Close details' }).click();
+	// the zoom button keeps the centre on the position
+	await page.getByRole('button', { name: 'Zoom in' }).click();
+	let urls = await urlsDuring(page, 1500);
+	// and so do the keyboard's zoom keys
+	await page.locator('.maplibregl-canvas').focus();
+	await page.keyboard.press('Equal');
+	urls = urls.concat(await urlsDuring(page, 1500));
+	for (const u of urls) expect(u).not.toMatch(HOME);
+	for (const u of urls) expect(u).not.toMatch(/map=/);
+});
+
+test('a wheel at the zoom limit before Use my location does not leak the position', async ({
+	page,
+	context,
+	isMobile
+}) => {
+	test.skip(isMobile, 'a mouse wheel');
+	await context.grantPermissions(['geolocation']);
+	await context.setGeolocation({ latitude: 47.0712, longitude: 8.6531 });
+	await page.goto('/?map=1/48/10');
+	await expect(page.locator('.maplibregl-canvas')).toBeVisible({ timeout: 20_000 });
 	const box = (await page.locator('.maplibregl-canvas').boundingBox())!;
-	await page.mouse.move(box.x + 500, box.y + 400);
-	await page.mouse.wheel(0, 300);
-	await expect(page).toHaveURL(/map=/);
+	await page.mouse.move(box.x + 600, box.y + 400);
+	await page.mouse.wheel(0, 400); // already at the minimum zoom: the map doesn't move
+	await page.getByRole('button', { name: 'Use my location' }).click();
+	const urls = await urlsDuring(page, 3500);
+	await expect(page.getByRole('heading', { name: 'Your location' })).toBeVisible();
+	for (const u of urls) expect(u).not.toMatch(HOME);
+	expect(page.url()).not.toMatch(/at=/);
+});
+
+test('a search pick during the flight to the position shares only the place', async ({
+	page,
+	context
+}) => {
+	await context.grantPermissions(['geolocation']);
+	await context.setGeolocation({ latitude: 47.0712, longitude: 8.6531 });
+	await page.goto('/');
+	await expect(page).toHaveURL(/layer=probability/);
+	await page.getByRole('button', { name: 'Use my location' }).click();
+	await expect(page.getByRole('heading', { name: 'Your location' })).toBeVisible();
+	// still flying: pick Munich
+	const search = page.getByRole('combobox', { name: 'Search for a place' });
+	await search.fill('Munich');
+	await expect(page.getByRole('option').first()).toContainText('Munich');
+	await search.press('Enter');
+	const urls = await urlsDuring(page, 3500);
+	for (const u of urls) expect(u).not.toMatch(HOME);
+	await expect(page).toHaveURL(/place=Munich/);
+	// after a locate, a centre further away is shared at one decimal only
+	expect(page.url()).toMatch(/map=[\d.]+%2F48\.1000%2F11\.6000/);
 });
 
 test('Use my location: a denied permission shows a short message, no dialog', async ({
@@ -377,7 +451,7 @@ test('forecast: the normal keeps its own amount when forecast.json uses another'
 	});
 	await page.goto('/?layer=forecast&period=snowfall&at=48.1374,11.5755&place=Munich');
 	const snow = page.getByTestId('place-panel').getByTestId('forecast-snowfall');
-	await expect(snow).toContainText(/show at least about 1 cm of fresh snow/);
+	await expect(snow).toContainText(/show a little fresh snow on Dec 24, 25 or 26/);
 	await expect(snow).toContainText(/Usually \d+% \(counted with a slightly different amount\)/);
 });
 
