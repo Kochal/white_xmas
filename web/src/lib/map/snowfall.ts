@@ -30,7 +30,12 @@ export type TileFetcher = (
 const CELL = 12; // screen grid, CSS px
 const SAMPLE = 128; // decoded tile grid (of 256 px)
 const MAX_TILES = 48;
+/** Frame interval: about 30 fps, 20 on touch screens (phones), to save battery. */
 const FRAME_MS = 30;
+const FRAME_MS_TOUCH = 50;
+/** Without any interaction for this long, no new flakes fall until the next one. */
+const IDLE_MS = 120_000;
+const INTERACTIONS = ['pointerdown', 'pointermove', 'wheel', 'keydown', 'touchstart'] as const;
 
 interface Flake {
 	x: number;
@@ -45,9 +50,11 @@ interface Flake {
 
 /** Screen area (CSS px²) per flake where the chance is 100 %. */
 const AREA_PER_FLAKE = 450;
-/** Most flakes on screen at once: fewer on small screens. */
-const flakeCap = (width: number, height: number) =>
-	Math.round(Math.min(320, Math.max(80, (width * height) / 3000)));
+/** Most flakes on screen at once: fewer on small screens, fewer again on touch screens. */
+const flakeCap = (width: number, height: number, touch: boolean) =>
+	touch
+		? Math.round(Math.min(120, Math.max(40, (width * height) / 5000)))
+		: Math.round(Math.min(320, Math.max(80, (width * height) / 3000)));
 
 function sprite(size: number): HTMLCanvasElement {
 	const s = Math.ceil(size * 2 + 4);
@@ -87,6 +94,12 @@ export class SnowOverlay {
 	private height = 0;
 	private enabled = false;
 	private disposed = false;
+	/** how far the map has panned since the density grid was built (CSS px) */
+	private panX = 0;
+	private panY = 0;
+	private touch = false;
+	private frameMs = FRAME_MS;
+	private lastInteraction = performance.now();
 
 	constructor(
 		private map: MlMap,
@@ -100,6 +113,10 @@ export class SnowOverlay {
 		map.on('moveend', this.onMoveEnd);
 		map.on('resize', this.onResize);
 		document.addEventListener('visibilitychange', this.onVisibility);
+		for (const e of INTERACTIONS)
+			window.addEventListener(e, this.onInteraction, { passive: true, capture: true });
+		this.touch = window.matchMedia('(pointer: coarse)').matches;
+		this.frameMs = this.touch ? FRAME_MS_TOUCH : FRAME_MS;
 		this.onResize();
 	}
 
@@ -133,6 +150,8 @@ export class SnowOverlay {
 		this.map.off('moveend', this.onMoveEnd);
 		this.map.off('resize', this.onResize);
 		document.removeEventListener('visibilitychange', this.onVisibility);
+		for (const e of INTERACTIONS)
+			window.removeEventListener(e, this.onInteraction, { capture: true });
 	}
 
 	// --- map events
@@ -161,6 +180,8 @@ export class SnowOverlay {
 				f.x += dx;
 				f.y += dy;
 			}
+			this.panX += dx;
+			this.panY += dy;
 		}
 		this.setAnchor();
 		// the density grid waits for moveend; the animation frame draws the shifted flakes
@@ -182,6 +203,16 @@ export class SnowOverlay {
 		this.canvas.height = Math.round(this.height * this.dpr);
 		this.rebuild();
 	};
+
+	private onInteraction = () => {
+		const wasIdle = this.idle(performance.now());
+		this.lastInteraction = performance.now();
+		if (wasIdle) this.start();
+	};
+
+	private idle(now: number): boolean {
+		return now - this.lastInteraction > IDLE_MS;
+	}
 
 	private onVisibility = () => {
 		if (document.hidden) this.stop();
@@ -330,12 +361,15 @@ export class SnowOverlay {
 		this.grid = grid;
 		this.cdf = cdf;
 		this.mean = grid.length ? sum / grid.length : 0;
+		this.panX = 0;
+		this.panY = 0;
 		this.start();
 	}
 
+	/** Density under a screen point now: the grid was built before the latest pan. */
 	private densityAt(x: number, y: number): number {
-		const c = Math.floor(x / CELL);
-		const r = Math.floor(y / CELL);
+		const c = Math.floor((x - this.panX) / CELL);
+		const r = Math.floor((y - this.panY) / CELL);
 		if (c < 0 || r < 0 || c >= this.cols || r >= this.rows) return 0;
 		return this.grid[r * this.cols + c];
 	}
@@ -344,7 +378,7 @@ export class SnowOverlay {
 
 	private start() {
 		if (this.raf || !this.enabled || document.hidden || this.disposed) return;
-		if (!this.flakes.length && this.mean <= 0) return;
+		if (!this.flakes.length && (this.mean <= 0 || this.idle(performance.now()))) return;
 		this.last = performance.now();
 		this.raf = requestAnimationFrame(this.frame);
 	}
@@ -369,8 +403,8 @@ export class SnowOverlay {
 			const r = Math.floor(lo / this.cols);
 			const c = lo - r * this.cols;
 			this.flakes.push({
-				x: (c + Math.random()) * CELL,
-				y: (r + Math.random()) * CELL,
+				x: (c + Math.random()) * CELL + this.panX,
+				y: (r + Math.random()) * CELL + this.panY,
 				vy: 14 + Math.random() * 22,
 				sway: 4 + Math.random() * 8,
 				phase: Math.random() * Math.PI * 2,
@@ -383,19 +417,22 @@ export class SnowOverlay {
 
 	private frame = (now: number) => {
 		this.raf = 0;
-		// about 30 frames a second: flakes move under a pixel a frame, and it halves the cost
-		if (now - this.last < FRAME_MS) {
+		// 20–30 frames a second: flakes move about a pixel a frame, and it halves the cost or more
+		if (now - this.last < this.frameMs) {
 			this.raf = requestAnimationFrame(this.frame);
 			return;
 		}
 		const dt = Math.min(0.1, (now - this.last) / 1000);
 		this.last = now;
-		const target = Math.round(
-			Math.min(
-				flakeCap(this.width, this.height),
-				(this.mean * this.width * this.height) / AREA_PER_FLAKE
-			)
-		);
+		// after two idle minutes the flakes run out and drawing stops until the next interaction
+		const target = this.idle(now)
+			? 0
+			: Math.round(
+					Math.min(
+						flakeCap(this.width, this.height, this.touch),
+						(this.mean * this.width * this.height) / AREA_PER_FLAKE
+					)
+				);
 		const alive: Flake[] = [];
 		for (const f of this.flakes) {
 			f.age += dt;
