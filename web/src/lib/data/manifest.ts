@@ -201,7 +201,11 @@ export function parseManifest(raw: unknown): Manifest {
 	if (!isObject(years) || typeof years.first !== 'number' || typeof years.last !== 'number')
 		throw new ManifestError('"years" must be { first, last }');
 
-	const definitions = nonEmptyArray(raw, 'definitions') as Definition[];
+	// D-12: the site names the rules plainly; "(DWD)" in the data's label is explained on
+	// /methodology ("the German Weather Service rule") instead
+	const definitions = (nonEmptyArray(raw, 'definitions') as Definition[]).map((d) =>
+		typeof d.label === 'string' ? { ...d, label: d.label.replace(/\s*\(DWD\)\s*$/, '') } : d
+	);
 	const windows = nonEmptyArray(raw, 'windows') as Window[];
 	if (!Array.isArray(raw.layers)) throw new ManifestError('"layers" must be a list');
 	const layers = (raw.layers as Layer[]).filter(
@@ -293,13 +297,6 @@ export function defaultThreshold(m: Manifest): Threshold {
 
 export function thresholdById(m: Manifest, id: string | undefined): Threshold {
 	return m.thresholds.find((t) => t.id === id) ?? defaultThreshold(m);
-}
-
-/** Short label for the switch: "Calibrated to stations" or "Raw ERA5-Land (1 cm)". */
-export function thresholdShortLabel(t: Threshold): string {
-	return t.station_equivalent_cm !== undefined
-		? 'Calibrated to stations'
-		: `Raw ERA5-Land (${t.cm} cm)`;
 }
 
 /** "Calibrated: 5 cm in ERA5-Land ≈ 1 cm at a weather station.", or null without calibration. */

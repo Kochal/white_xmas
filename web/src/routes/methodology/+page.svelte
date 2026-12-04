@@ -2,7 +2,7 @@
 	import { onMount } from 'svelte';
 	import Seo from '#lib/components/Seo.svelte';
 	import { getDataSource } from '#lib/data/client.ts';
-	import { thresholdNote, type Manifest } from '#lib/data/manifest.ts';
+	import { defaultThreshold, thresholdNote, type Manifest } from '#lib/data/manifest.ts';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
@@ -29,28 +29,12 @@
 
 	{#if manifest}
 		<aside class="dataset" data-testid="dataset-threshold">
-			{#if manifest.thresholds.length > 1}
-				<p>
-					<strong>This dataset</strong> ({manifest.data_version}) can be shown with two snow-depth
-					thresholds. Switch between them above the map; the place panel shows both values.
-				</p>
-				<ul>
-					{#each manifest.thresholds as t (t.id)}
-						<li>
-							<strong>{t.label}</strong>{t.default ? ' (default)' : ''}: {t.description ||
-								`daily-mean snow depth of at least ${t.cm} cm in ERA5-Land.`}
-							{#if thresholdNote(manifest, t)}{thresholdNote(manifest, t)}{/if}
-						</li>
-					{/each}
-				</ul>
-			{:else}
-				<p>
-					<strong>This dataset</strong> ({manifest.data_version}) counts a day as snowy when the
-					daily-mean snow depth in ERA5-Land is at least
-					<strong>{manifest.threshold_cm} cm</strong>.
-					{#if note}{note}{/if}
-				</p>
-			{/if}
+			<p>
+				<strong>This dataset</strong> ({manifest.data_version}) counts a day as snowy when the
+				daily-mean snow depth in ERA5-Land is at least
+				<strong>{defaultThreshold(manifest).cm} cm</strong>.
+				{#if note}{note}{/if}
+			</p>
 			<p class="defs-title">Definitions (with the default threshold):</p>
 			<ul>
 				{#each manifest.definitions as d (d.id)}

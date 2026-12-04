@@ -6,7 +6,6 @@ import {
 	definitionText,
 	thresholdById,
 	thresholdNote,
-	thresholdShortLabel,
 	findLayer,
 	loadManifest,
 	parseManifest,
@@ -83,6 +82,12 @@ describe('parseManifest', () => {
 		expect(m.data_version).toBe('2026.1');
 		expect(m.projections.available).toBe(false);
 		expect(m.projections.warming_levels).toEqual([]);
+	});
+
+	it('shows rule names without "(DWD)" on the site (D-12; the methodology names the rule)', () => {
+		const m = parseManifest(sampleManifest());
+		expect(m.definitions.map((d) => d.label)).toContain('Snow on all three days');
+		expect(m.definitions.some((d) => d.label.includes('DWD'))).toBe(false);
 	});
 
 	it('rejects an unknown schema version with a readable error', () => {
@@ -202,8 +207,6 @@ describe('thresholds (contract v1.5)', () => {
 		expect(m.layers.map((l) => l.threshold)).toEqual(['calibrated', 'calibrated', 'raw']);
 		expect(thresholdById(m, 'raw').cm).toBe(1);
 		expect(thresholdById(m, 'nope').id).toBe('calibrated');
-		expect(thresholdShortLabel(m.thresholds[0])).toBe('Calibrated to stations');
-		expect(thresholdShortLabel(m.thresholds[1])).toBe('Raw ERA5-Land (1 cm)');
 		expect(thresholdNote(m, m.thresholds[0])).toBe(
 			'Calibrated: 5 cm in ERA5-Land ≈ 1 cm at a weather station.'
 		);

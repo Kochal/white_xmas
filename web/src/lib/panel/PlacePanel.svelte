@@ -9,12 +9,9 @@
 	import type { Manifest, Window } from '#lib/data/manifest.ts';
 	import type { CellLookup } from '#lib/data/source.ts';
 	import { formatPct, formatPp, frequencyLine, latLonLabel } from '#lib/format/format.ts';
-	import {
-		defaultThreshold,
-		definitionText,
-		thresholdById,
-		thresholdNote
-	} from '#lib/data/manifest.ts';
+	import { resolve } from '$app/paths';
+	import { defaultThreshold, definitionText, thresholdById } from '#lib/data/manifest.ts';
+	import { plainDefinition, snowfallPhrase } from '#lib/format/plain.ts';
 	import type { Selection } from '#lib/map/layers.ts';
 	import { dayLabel, forecastSummary, leadNote, runLabel } from '#lib/data/forecast.ts';
 	import DecadeBars from './DecadeBars.svelte';
@@ -73,15 +70,6 @@
 	/** The selected threshold (contract v1.5); everything below is derived for it. */
 	const threshold = $derived(thresholdById(manifest, selection.threshold));
 	const strip = $derived(history ? yearStrip(history, definition.id, threshold.cm) : []);
-	/** The headline window's probability for every threshold the data offers ("38 % · 62 %"). */
-	const byThreshold = $derived(
-		history && headWin && manifest.thresholds.length > 1
-			? manifest.thresholds.map((t) => ({
-					t,
-					p: probability(yearStrip(history, definition.id, t.cm), headWin.start, headWin.end).p
-				}))
-			: []
-	);
 	const head = $derived<WindowProbability | null>(
 		history && headWin ? probability(strip, headWin.start, headWin.end) : null
 	);
@@ -178,17 +166,6 @@
 						<strong>{frequencyLine(definition.label, head.p)}</strong>
 						<span class="muted">({head.nWhite} of {head.nValid} years, {headWin?.label})</span>
 					</p>
-					{#if byThreshold.length}
-						<p class="both" data-testid="both-thresholds">
-							{#each byThreshold as b, k (b.t.id)}
-								{#if k > 0}<span class="sep" aria-hidden="true">·</span>{/if}
-								<span class:current={b.t.id === threshold.id}>
-									{formatPct(b.p)}
-									{b.t.default ? 'calibrated' : 'raw ERA5-Land'}
-								</span>
-							{/each}
-						</p>
-					{/if}
 				{:else}
 					<p>
 						Not enough years with data in {headWin?.label} ({head.nValid} of {headWin
@@ -203,27 +180,26 @@
 					<h3>Christmas {fc.season} forecast</h3>
 					{#if fc.available_from[definition.id]}
 						<p data-testid="forecast-depth">
-							{definition.label}: forecast from {dayLabel(fc.available_from[definition.id])}, when
-							Christmas is within the 15-day forecast range.
+							{definition.label}: forecast from {dayLabel(fc.available_from[definition.id])}.
 						</p>
 					{:else if fcDepth && fcGlacier}
 						<p data-testid="forecast-depth">
-							Glacier in the forecast model: it keeps metres of snow here all year, so every run
-							counts as white and says nothing about Christmas.
+							Glacier in the forecast model: snow lies here all year, so the forecast says nothing
+							about Christmas.
 						</p>
 					{:else if fcDepth && fcDepth.count !== null}
 						<p data-testid="forecast-depth">
 							<strong>{forecastSummary(fcDepth.count, fcMembers)}</strong>
-							have at least {threshold.cm} cm of snow on the ground {depthLabel}{lookup?.forecastMoved
-								? ' (nearest forecast land cell)'
+							show snow on the ground {depthLabel}{lookup?.forecastMoved
+								? ' (nearest land in the forecast)'
 								: ''}.
 							{#if fcNormal && fcNormal.p !== null}
-								<span class="muted">Usually {formatPct(fcNormal.p)} ({fcNormalWin?.label}).</span>
+								<span class="muted">Usually {formatPct(fcNormal.p)}.</span>
 							{/if}
 						</p>
 					{:else if fcDepth}
 						<p data-testid="forecast-depth">
-							No forecast here: the forecast model has only sea around this place.
+							No forecast here: the forecast model sees only sea around this place.
 						</p>
 					{/if}
 					{#if fc.available_from.snowfall}
@@ -231,32 +207,29 @@
 							Snow falling: forecast from {dayLabel(fc.available_from.snowfall)}.
 							{#if sfNormal}
 								<span class="muted">
-									Usually {sfNormal.pct}% of years have at least {sfNormal.mm} mm water equivalent of
-									snowfall on one of Dec 24–26 ({sfNormal.window}, ERA5-Land).
+									Usually {sfNormal.pct}% of years have {snowfallPhrase(sfNormal.mm)}.
 								</span>
 							{/if}
 						</p>
 					{:else if fcSnow && fcSnow.count !== null}
 						<p data-testid="forecast-snowfall">
 							Snow falling: <strong>{forecastSummary(fcSnow.count, fcMembers)}</strong>
-							have at least {fc.snowfall?.amount_mm_we ?? 2} mm water equivalent of snowfall (matched
-							to about 1 cm of fresh snow at weather stations) on at least one of Dec 24–26 (UTC days){lookup?.forecastMoved
-								? ', at the nearest forecast land cell'
+							show {snowfallPhrase(fc.snowfall?.amount_mm_we)}{lookup?.forecastMoved
+								? ' (nearest land in the forecast)'
 								: ''}.
 							{#if sfNormal && sfNormal.mm === (fc.snowfall?.amount_mm_we ?? 2)}
-								<span class="muted">Usually {sfNormal.pct}% ({sfNormal.window}, ERA5-Land).</span>
+								<span class="muted">Usually {sfNormal.pct}%.</span>
 							{:else if sfNormal}
+								<!-- the forecast and the bundle's normal use different amounts until a new release -->
 								<span class="muted">
-									Usually {sfNormal.pct}% of years have at least {sfNormal.mm} mm ({sfNormal.window},
-									ERA5-Land).
+									Usually {sfNormal.pct}% (counted with a slightly different amount).
 								</span>
 							{/if}
 						</p>
 					{/if}
 					<p class="muted small">
 						{#if fc.status === 'ok'}{runLabel(fc)}.{/if}
-						Snow depth here comes from the ECMWF forecast model, not ERA5-Land, so it can differ from
-						the history below.
+						It comes from a weather forecast model, so it can differ from the history below.
 						{#if fc.status === 'ok'}{leadNote(
 								fc,
 								selection.period === 'snowfall' ? 'snowfall' : definition.id
@@ -274,12 +247,8 @@
 				</select>
 			</label>
 			<p class="muted small">
-				{definitionText(manifest, definition, threshold)}
-				{#if thresholdNote(manifest, threshold)}<span data-testid="threshold-note">
-						{thresholdNote(manifest, threshold)}
-					</span>{:else if threshold.description}<span data-testid="threshold-note">
-						{threshold.description}
-					</span>{/if}
+				{plainDefinition(definition.id, definitionText(manifest, definition, threshold))}
+				<a href={resolve('/methodology')} data-testid="how-link">How we calculate this</a>
 			</p>
 
 			{#if history.glacier}
@@ -308,7 +277,7 @@
 							<strong>{formatPct(pNow.p)}</strong>
 						</div>
 						{#if pThen.p !== null && pNow.p !== null}
-							<div class="delta">{formatPp(pNow.p - pThen.p)}</div>
+							<div class="delta">{formatPp(pNow.p - pThen.p, 'points')}</div>
 						{/if}
 					</div>
 				</section>
@@ -331,24 +300,23 @@
 						</p>
 					{:else if trend.pValue < 0.1}
 						<p>
-							<strong>{formatPp(trend.perDecade, 'pp per decade')}</strong>
+							<strong>{formatPp(trend.perDecade, 'points per decade')}</strong>
 							<span class="muted">
-								(rough 90% range {formatPp(trend.low90, 'to')}
-								{formatPp(trend.high90, 'pp')})
+								(likely between {formatPp(trend.low90, 'and')}
+								{formatPp(trend.high90, '').trim()})
 							</span>
 						</p>
 					{:else}
 						<p>
-							<strong>No clear trend.</strong> The fitted line ({formatPp(
+							<strong>No clear trend.</strong> The change ({formatPp(
 								trend.perDecade,
-								'pp per decade'
-							)}) is within what year-to-year chance alone produces (p = {trend.pValue.toFixed(2)}).
+								'points per decade'
+							)}) could be chance.
 						</p>
 					{/if}
 					<p class="muted small" class:hidden={!!fullRun}>
-						The slope and its range come from a straight line through {trend.n} yes/no years, a rough
-						summary; whether the trend is clear comes from a Mann–Kendall test (p &lt; 0.1), as on the
-						map. Luck from year to year is large, so read it as a direction, not a forecast.
+						Snow at Christmas varies a lot from year to year, so read this as a direction, not a
+						forecast.
 					</p>
 				</section>
 			{/if}
@@ -373,17 +341,17 @@
 						baselineLabel={nowWin?.label ?? ''}
 					/>
 					<p class="muted small">
-						Projections are for snow on Christmas Day, from {manifest.projections.models.length}
-						climate models. The range is the spread between models (10th to 90th percentile). Models work
-						on ~100 km grids, so mountains are smoothed.
+						For snow on Christmas Day, from {manifest.projections.models.length} climate models. The range
+						shows where most of the models lie.
 					</p>
 				</section>
 			{/if}
 
 			<p class="muted small fine">
-				Grid cell centred at {latLonLabel(lookup.centre.lat, lookup.centre.lon)}{lookup.moved
-					? ' (nearest land cell)'
-					: ''}. Based on ERA5-Land reanalysis: a 9 km grid cell, not your garden.
+				Average over a 9 km square around {latLonLabel(
+					lookup.centre.lat,
+					lookup.centre.lon
+				)}{lookup.moved ? ' (nearest land)' : ''}, not your garden.
 			</p>
 		{/if}
 	</div>
@@ -488,19 +456,6 @@
 		background: var(--surface-2);
 		border: 1px solid var(--line);
 		border-radius: 6px;
-	}
-	.both {
-		margin-top: 4px !important;
-		font-size: 0.88rem;
-		color: var(--muted);
-		font-variant-numeric: tabular-nums;
-	}
-	.both .sep {
-		margin: 0 0.4em;
-	}
-	.both .current {
-		color: var(--text);
-		font-weight: 600;
 	}
 	.small {
 		font-size: 0.8rem;

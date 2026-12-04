@@ -12,9 +12,12 @@
 		attribution: string;
 		onselect: (lon: number, lat: number) => void;
 		onviewchange: (view: View) => void;
+		/** The map has loaded and can fly. */
+		onready?: () => void;
 	}
 
-	let { dataBase, layer, view, selected, attribution, onselect, onviewchange }: Props = $props();
+	let { dataBase, layer, view, selected, attribution, onselect, onviewchange, onready }: Props =
+		$props();
 
 	const STYLE_LIGHT = 'https://tiles.openfreemap.org/styles/positron';
 	const STYLE_DARK = 'https://tiles.openfreemap.org/styles/dark';
@@ -142,7 +145,10 @@
 						transformStyle: (prev, next) => withClimateLayer(prev, slimBasemap(next), SOURCE)
 					});
 				};
-				m.once('load', loadBasemap);
+				m.once('load', () => {
+					loadBasemap();
+					onready?.();
+				});
 				m.on('click', (e) => onselect(e.lngLat.lng, e.lngLat.lat));
 				// keyboard: arrows pan (built in), Enter or Space selects the point at the centre
 				m.getCanvas().addEventListener('keydown', (e) => {

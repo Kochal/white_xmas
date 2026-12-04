@@ -1,6 +1,6 @@
 /**
  * Shareable URL state in the query string:
- * `?def=<definition>&th=<threshold>&layer=<kind>&period=<period>&map=<zoom>/<lat>/<lon>&at=<lat>,<lon>&place=<name>`
+ * `?def=<definition>&layer=<kind>&period=<period>&map=<zoom>/<lat>/<lon>&at=<lat>,<lon>&place=<name>`
  */
 import type { Selection, TabKind } from '#lib/map/layers.ts';
 
@@ -15,6 +15,8 @@ export interface UrlState {
 	selection: Partial<Selection>;
 	at?: { lat: number; lon: number };
 	place?: string;
+	/** Leave out `at=`/`place=`: the selection is the visitor's geolocated position. */
+	hideAt?: boolean;
 }
 
 const KINDS: TabKind[] = [
@@ -40,8 +42,8 @@ export function parseUrlState(params: URLSearchParams): UrlState {
 	if (kind && KINDS.includes(kind)) state.selection.kind = kind;
 	const period = params.get('period');
 	if (period) state.selection.period = period;
-	const th = params.get('th');
-	if (th) state.selection.threshold = th;
+	// `th` (the raw ERA5-Land threshold) is no longer offered: old links with th=raw open the
+	// calibrated view, because the threshold stays unset and falls back to the default.
 
 	const [z, la, lo] = (params.get('map') ?? '').split('/').map(finite);
 	if (z !== null && la !== null && lo !== null && z >= 0 && z <= 22 && Math.abs(la) <= 85.06)
@@ -60,7 +62,6 @@ export function serializeUrlState(state: UrlState): string {
 	const p = new URLSearchParams();
 	const s = state.selection;
 	if (s.definition) p.set('def', s.definition);
-	if (s.threshold) p.set('th', s.threshold);
 	if (s.kind) p.set('layer', s.kind);
 	if (s.period) p.set('period', s.period);
 	if (state.view)
@@ -68,8 +69,9 @@ export function serializeUrlState(state: UrlState): string {
 			'map',
 			`${Number(state.view.zoom.toFixed(2))}/${state.view.lat.toFixed(4)}/${state.view.lon.toFixed(4)}`
 		);
-	if (state.at) p.set('at', `${state.at.lat.toFixed(4)},${state.at.lon.toFixed(4)}`);
-	if (state.at && state.place) p.set('place', state.place);
+	if (state.at && !state.hideAt)
+		p.set('at', `${state.at.lat.toFixed(4)},${state.at.lon.toFixed(4)}`);
+	if (state.at && state.place && !state.hideAt) p.set('place', state.place);
 	const qs = p.toString();
 	return qs ? `?${qs}` : '';
 }

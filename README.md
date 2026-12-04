@@ -14,7 +14,8 @@ for every land cell on Earth, using the ERA5-Land reanalysis (0.1°, about 9 km)
 
 A year counts as a *white Christmas* in a grid cell when ERA5-Land's daily-mean snow depth reaches a
 threshold. The default is **5 cm**, calibrated so that it matches at least 1 cm measured at
-weather stations (`whitexmas stations`); the raw **1 cm** view is offered too. Three rules:
+weather stations (`whitexmas stations`). The pipeline also exports the raw **1 cm** layers,
+but the site shows the calibrated threshold only. Three rules:
 
 | id | rule |
 | --- | --- |

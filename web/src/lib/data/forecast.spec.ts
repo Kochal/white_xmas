@@ -165,7 +165,11 @@ describe('grid lookup', () => {
 
 describe('labels', () => {
 	it('names the run', () => {
-		expect(runLabel(parseForecast(okForecast()) as Forecast)).toBe('ECMWF run 12 Dec, 00 UTC');
+		const f = parseForecast(okForecast()) as Forecast;
+		expect(runLabel(f)).toBe('Forecast of 12 Dec');
+		expect(runLabel({ ...f, run: { ...f.run, time: '2026-12-12T12:00:00Z' } })).toBe(
+			'Forecast of 12 Dec, midday run'
+		);
 	});
 	it('names a day', () => {
 		expect(dayLabel('2026-12-11')).toBe('11 Dec');
@@ -198,7 +202,7 @@ describe('leadNote', () => {
 		const run = at('2026-12-23T12:00:00Z');
 		const t = now('2026-12-23T22:00:00Z');
 		expect(leadNote(run, 'all_three_days', t)).toBe(
-			'1–3 days ahead, the forecast is fairly firm, though model snow can differ from what you see.'
+			'1–3 days ahead, the forecast is fairly firm, though the model can still be off locally.'
 		);
 		expect(leadNote(run, 'christmas_day', t)).toMatch(/^2 days ahead/);
 		expect(leadNote(run, 'snowfall', t)).toMatch(/^1–3 days ahead/);
@@ -213,12 +217,12 @@ describe('leadNote', () => {
 	});
 	it('says final forecast once Christmas is over', () => {
 		expect(leadNote(at('2026-12-24T00:00:00Z'), 'any_day', new Date('2026-12-28T10:00:00Z'))).toBe(
-			'Final forecast (run 24 Dec, 00 UTC); Christmas is over.'
+			'Final forecast, made on Christmas Eve; Christmas is over.'
 		);
 	});
 	it('during Christmas, names the run as the final one', () => {
 		expect(
 			leadNote(at('2026-12-24T00:00:00Z'), 'any_day', new Date('2026-12-25T10:00:00Z'))
-		).toMatch(/^Final forecast \(run 24 Dec, 00 UTC\), made on Christmas Eve\.$/);
+		).toMatch(/^Final forecast, made on Christmas Eve\.$/);
 	});
 });

@@ -11,7 +11,16 @@
 	import PlaceSearch from '#lib/components/PlaceSearch.svelte';
 	import Legend from '#lib/map/Legend.svelte';
 	import MapView from '#lib/map/MapView.svelte';
-	import { thresholdById, thresholdShortLabel } from '#lib/data/manifest.ts';
+	import {
+		NOT_LOCATED,
+		canLocate,
+		locate,
+		locateErrorText,
+		nextPrivacy,
+		shareableView,
+		type PrivacyEvent
+	} from '#lib/geolocate.ts';
+	import { rulePhrase, snowfallAmount, snowfallPhrase } from '#lib/format/plain.ts';
 	import {
 		FUTURE_MODE_LABELS,
 		KIND_LABELS,
@@ -24,7 +33,6 @@
 		warmingLevelNote,
 		periodOptions,
 		resolveLayer,
-		thresholdHasLayers,
 		type Selection,
 		type TabKind
 	} from '#lib/map/layers.ts';
@@ -66,28 +74,6 @@
 	const modes = $derived(
 		manifest ? futureModes(manifest, selection.definition, selection.threshold) : []
 	);
-	const threshold = $derived(manifest ? thresholdById(manifest, selection.threshold) : null);
-	const rawThreshold = $derived(manifest?.thresholds.find((t) => !t.default) ?? null);
-	const rawUnavailable = $derived(
-		!!manifest &&
-			!!rawThreshold &&
-			!isForecast(selection.kind) &&
-			!thresholdHasLayers(manifest, rawThreshold.id, selection.definition)
-	);
-	const rawDefinitions = $derived(
-		manifest && rawThreshold
-			? manifest.definitions
-					.filter((d) => thresholdHasLayers(manifest!, rawThreshold.id, d.id))
-					.map((d) => d.label)
-			: []
-	);
-	/** Projections exist for the calibrated threshold only (contract v1.5). */
-	const futureNote = $derived(
-		!!manifest &&
-			!!threshold &&
-			!threshold.default &&
-			futureModes(manifest, selection.definition).length > 0
-	);
 	const tabOf = (k: TabKind): TabKind =>
 		isFuture(k) ? 'projection' : isForecast(k) ? 'forecast' : k;
 	const forecast = $derived(manifest?.forecast ?? null);
@@ -106,16 +92,19 @@
 		if (!forecast || selection.kind !== 'forecast') return '';
 		const from = forecast.available_from[fcRule];
 		if (!from) return '';
-		const what = selection.period === 'snowfall' ? 'snow falling on Dec 24–26' : definition?.short;
-		return `The forecast for ${what} comes on ${dayLabel(from)}, when Christmas is within the ECMWF ensemble's 15-day range.`;
+		const what =
+			selection.period === 'snowfall'
+				? 'snow falling on Dec 24–26'
+				: definition && rulePhrase(definition.id, definition.label);
+		return `The forecast for ${what} comes on ${dayLabel(from)}: forecasts reach only 15 days ahead.`;
 	});
 	const fcNote = $derived.by(() => {
 		if (!forecast || selection.kind !== 'forecast' || fcPending) return '';
 		const n = forecast.run.members ?? 0;
-		const base = `${runLabel(forecast)}, ${n} ensemble runs.`;
+		const base = `${runLabel(forecast)}, ${n} runs of a weather model.`;
 		return selection.period === 'snowfall'
-			? `${base} At least ${snowfallMm} mm water equivalent of snowfall (matched to about 1 cm of fresh snow at weather stations) on at least one of Dec 24–26, in UTC days: a different question from snow on the ground. ${leadNote(forecast, fcRule)}`
-			: `${base} Model snow depth, not ERA5-Land. ${leadNote(forecast, fcRule)}`;
+			? `${base} Snow falling: ${snowfallPhrase(forecast.snowfall?.amount_mm_we)}, whether or not it stays. ${leadNote(forecast, fcRule)}`
+			: `${base} ${leadNote(forecast, fcRule)}`;
 	});
 	const levelNote = $derived(
 		manifest && isFuture(selection.kind) ? warmingLevelNote(manifest, selection.period) : ''
@@ -150,29 +139,56 @@
 	 *  forecast's from forecast.json (they can differ until a new bundle is released). */
 	const snowfallMm = $derived(
 		selection.kind === 'forecast_normal'
-			? (manifest?.snowfall?.amount_mm_we ?? forecast?.snowfall?.amount_mm_we ?? 2)
-			: (forecast?.snowfall?.amount_mm_we ?? manifest?.snowfall?.amount_mm_we ?? 2)
+			? (manifest?.snowfall?.amount_mm_we ?? forecast?.snowfall?.amount_mm_we)
+			: (forecast?.snowfall?.amount_mm_we ?? manifest?.snowfall?.amount_mm_we)
 	);
 	const legendSubtitle = $derived.by(() => {
 		if (!definition) return '';
 		if (isForecast(selection.kind) && selection.period === 'snowfall')
-			return `Dec 24–26 (UTC days) · ≥ ${snowfallMm} mm water equivalent`;
+			return `Dec 24–26 · ${snowfallAmount(snowfallMm)}`;
 		const period = isForecast(selection.kind)
 			? selection.kind === 'forecast' && forecast
 				? runLabel(forecast)
 				: fcNormalLabel
 			: (periods.find((p) => p.value === selection.period)?.label ?? '');
-		const th =
-			manifest && manifest.thresholds.length > 1 && threshold
-				? `${threshold.default ? 'calibrated' : 'raw'}, ≥ ${threshold.cm} cm`
-				: '';
-		return [period, definition.short, th].filter(Boolean).join(' · ');
+		// the calibration (5 cm in ERA5-Land) is explained on /methodology, not in the legend
+		return [period, definition.short].filter(Boolean).join(' · ');
 	});
 	const baselineLabel = $derived(
 		manifest?.windows.find((w) => w.id === manifest?.projections.baseline_window)?.label ?? ''
 	);
 	const fixture = $derived(manifest?.data_version.includes('fixture') ?? false);
 	const glaciers = $derived(manifest?.glacier_style === 'hatched');
+
+	/** What "Use my location" keeps out of the URL (see nextPrivacy). */
+	let privacy = $state(NOT_LOCATED);
+	const privacyOn = (e: PrivacyEvent) => (privacy = nextPrivacy(privacy, e));
+	let locating = $state(false);
+	let locateError = $state<string | null>(null);
+	let locatable = $state(false);
+	let mapReady = $state(false);
+	/** Bumped by every selection, so a slow geolocation answer can't replace a newer choice. */
+	let selectionSeq = 0;
+
+	async function useMyLocation() {
+		if (locating || !mapReady) return;
+		locating = true;
+		locateError = null;
+		const seq = ++selectionSeq;
+		try {
+			const p = await locate();
+			if (seq !== selectionSeq) return; // the visitor clicked the map or picked a place meanwhile
+			privacyOn({ kind: 'located', point: p });
+			// the nearest land cell, as for a searched place: a coast can fall in a sea cell
+			select(p.lon, p.lat, { name: 'Your location', detail: '' }, 2);
+			mapView?.flyTo(p.lon, p.lat, 8);
+			controlsOpen = false;
+		} catch (e) {
+			locateError = `Location not available: ${locateErrorText(e)}`;
+		} finally {
+			locating = false;
+		}
+	}
 
 	let lookupSeq = 0;
 	async function select(lon: number, lat: number, placeLabel: PlaceLabel | null, nearestLand = 0) {
@@ -220,12 +236,17 @@
 	}
 
 	function pickPlace(p: Place) {
+		selectionSeq++;
+		privacyOn({ kind: 'search-pick' });
+		locateError = null;
 		select(p.lon, p.lat, placeLabel(p), 2);
 		mapView?.flyTo(p.lon, p.lat, 7);
 		controlsOpen = false;
 	}
 
 	function closePanel() {
+		selectionSeq++;
+		privacyOn({ kind: 'close' });
 		at = null;
 		label = null;
 		lookup = null;
@@ -254,10 +275,12 @@
 	let urlTimer: ReturnType<typeof setTimeout> | undefined;
 	$effect(() => {
 		const qs = serializeUrlState({
-			view,
+			// a centre near the visitor's located position stays out of the URL (shareableView)
+			view: shareableView(privacy, view),
 			selection,
 			at: at ?? undefined,
-			place: label?.name
+			place: label?.name,
+			hideAt: privacy.hideAt
 		});
 		if (!ready) return;
 		clearTimeout(urlTimer);
@@ -272,6 +295,7 @@
 	});
 
 	onMount(() => {
+		locatable = canLocate(window);
 		const url = parseUrlState(new URLSearchParams(window.location.search));
 		if (url.view) view = url.view;
 		getDataSource()
@@ -341,8 +365,13 @@
 			{view}
 			selected={at}
 			attribution={forecast ? `${ERA5_ATTRIBUTION} · ${ECMWF_ATTRIBUTION}` : ERA5_ATTRIBUTION}
-			onselect={(lon, lat) => select(lon, lat, null)}
+			onselect={(lon, lat) => {
+				selectionSeq++;
+				privacyOn({ kind: 'map-click' });
+				select(lon, lat, null);
+			}}
 			onviewchange={(v) => (view = v)}
+			onready={() => (mapReady = true)}
 		/>
 	{/if}
 
@@ -356,6 +385,28 @@
 						onpick={pickPlace}
 					/>
 				</div>
+				{#if locatable}
+					<button
+						class="locate"
+						aria-label="Use my location"
+						title="Use my location"
+						aria-busy={locating}
+						disabled={locating || !mapReady}
+						data-testid="locate"
+						onclick={useMyLocation}
+					>
+						<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+							<circle cx="12" cy="12" r="4" fill="none" stroke="currentColor" stroke-width="1.8" />
+							<path
+								d="M12 2v4M12 18v4M2 12h4M18 12h4"
+								fill="none"
+								stroke="currentColor"
+								stroke-width="1.8"
+								stroke-linecap="round"
+							/>
+						</svg>
+					</button>
+				{/if}
 				<button
 					class="layers-toggle"
 					aria-expanded={controlsOpen}
@@ -374,43 +425,12 @@
 					<span class="visually-hidden">Map layers</span>
 				</button>
 			</div>
+			{#if locateError}
+				<p class="locate-error" role="status" data-testid="locate-error">{locateError}</p>
+			{/if}
 
 			{#if manifest}
 				<div id="layer-controls" class="layer-controls">
-					{#if manifest.thresholds.length > 1}
-						<fieldset class="kinds thresholds">
-							<legend class="visually-hidden">Snow depth threshold</legend>
-							{#each manifest.thresholds as t (t.id)}
-								{@const usable =
-									isForecast(selection.kind) ||
-									thresholdHasLayers(manifest, t.id, selection.definition)}
-								<label
-									class:checked={selection.threshold === t.id}
-									class:disabled={!usable}
-									title={usable ? t.label : `${t.label}: no maps for this definition`}
-								>
-									<input
-										type="radio"
-										name="threshold"
-										value={t.id}
-										disabled={!usable}
-										checked={selection.threshold === t.id}
-										onchange={(e) => {
-											setSelection({ threshold: t.id });
-											syncRadios(e.currentTarget, (v) => v === selection.threshold);
-										}}
-									/>
-									{thresholdShortLabel(t)}
-								</label>
-							{/each}
-						</fieldset>
-						{#if rawUnavailable}
-							<p class="level-note" data-testid="raw-note">
-								Raw ERA5-Land maps exist for {rawDefinitions.join(', ') || 'another definition'} only;
-								the place panel shows both values.
-							</p>
-						{/if}
-					{/if}
 					<fieldset class="kinds">
 						<legend class="visually-hidden">Map layer</legend>
 						{#each kinds as k (k)}
@@ -437,11 +457,6 @@
 							</label>
 						{/each}
 					</fieldset>
-					{#if futureNote}
-						<p class="level-note" data-testid="future-note">
-							Future projections use the calibrated threshold.
-						</p>
-					{/if}
 					{#if isFuture(selection.kind) && modes.length > 1}
 						<fieldset class="kinds modes">
 							<legend class="visually-hidden">Future view</legend>
@@ -477,7 +492,7 @@
 											syncRadios(e.currentTarget, (v) => v === selection.kind);
 										}}
 									/>
-									{k === 'forecast' ? `${forecast?.season} forecast` : `Normal ${fcNormalLabel}`}
+									{k === 'forecast' ? `${forecast?.season} forecast` : `Usual ${fcNormalLabel}`}
 								</label>
 							{/each}
 						</fieldset>
@@ -544,11 +559,10 @@
 				subtitle={legendSubtitle}
 				{glaciers}
 				{baselineLabel}
-				{threshold}
 				members={forecast?.run.members ?? 0}
 				snowfall={selection.period === 'snowfall'}
-				pending={!!fcPending}
 				{snowfallMm}
+				pending={!!fcPending}
 			/>
 		</div>
 	{/if}
@@ -623,10 +637,41 @@
 		flex: 1;
 		min-width: 0;
 	}
+	.locate {
+		display: inline-flex;
+		flex: none;
+		width: 44px;
+		min-height: 44px;
+		align-items: center;
+		justify-content: center;
+		border: 1px solid var(--line);
+		border-radius: 8px;
+		background: var(--surface);
+		color: var(--text);
+		cursor: pointer;
+	}
+	.locate:hover {
+		background: var(--accent-soft);
+	}
+	.locate:focus-visible {
+		outline: 2px solid var(--accent);
+		outline-offset: 1px;
+	}
+	.locate[aria-busy='true'] {
+		opacity: 0.6;
+		cursor: progress;
+	}
+	.locate-error {
+		margin: 6px 2px 0;
+		font-size: 0.8rem;
+		line-height: 1.35;
+		color: var(--warn);
+	}
 	.layers-toggle {
 		display: none;
 		flex: none;
-		width: 42px;
+		width: 44px;
+		min-height: 44px;
 		align-items: center;
 		justify-content: center;
 		border: 1px solid var(--line);
@@ -677,13 +722,6 @@
 	}
 	.modes {
 		margin-top: 6px;
-	}
-	.thresholds {
-		margin-bottom: 6px;
-	}
-	.kinds label.disabled {
-		opacity: 0.45;
-		cursor: not-allowed;
 	}
 	.forecast-note {
 		color: var(--text);

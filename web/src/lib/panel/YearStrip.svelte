@@ -55,8 +55,12 @@
 
 	function title(c: YearCell): string {
 		if (c.state === 'nodata') return `${c.year}: no data`;
+		// D-12: depth only for white years; a green year with a few cm in the data would read as
+		// "snow on the ground" next to "green"
 		const d =
-			c.depth === null ? '' : ` (${c.capped ? '≥ ' : ''}${Math.round(c.depth)} cm ${depthLabel})`;
+			c.state !== 'white' || c.depth === null
+				? ''
+				: ` (${c.capped ? '≥ ' : ''}${Math.round(c.depth)} cm ${depthLabel})`;
 		return `${c.year}: ${c.state === 'white' ? 'white' : 'green'}${d}`;
 	}
 </script>
@@ -128,7 +132,7 @@
 					<th scope="row">{c.year}</th>
 					<td>{c.state === 'nodata' ? 'no data' : c.state}</td>
 					<td>
-						{c.depth === null
+						{c.depth === null || c.state !== 'white'
 							? '–'
 							: `${c.capped ? '≥ ' : ''}${Math.round(c.depth)} cm ${depthLabel}`}
 					</td>

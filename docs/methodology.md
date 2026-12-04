@@ -1,8 +1,8 @@
 # Methodology
 
 This page explains where the numbers on the map come from, what they mean and where they can
-mislead. Everything is computed by the open-source pipeline in this repository, so anyone can
-reproduce it.
+mislead. Everything is computed by [open-source code](https://github.com/Kochal/white_xmas), so
+anyone can reproduce it.
 
 ## The data: ERA5-Land
 
@@ -11,18 +11,15 @@ Medium-Range Weather Forecasts (ECMWF) for the Copernicus Climate Change Service
 reanalysis combines a weather model with millions of past observations to reconstruct the weather
 everywhere on Earth, hour by hour, back to 1950.
 
-- **Grid:** 0.1° × 0.1°, about 9 km by 11 km in mid-latitudes (cells get narrower towards the
-  poles). The map shows one colour per grid cell.
-- **Years:** every December from **1950 to 2025** (76 years). A new year is added each January
-  once the December data is published.
-- **Variable:** snow depth, in centimetres of snow (not its water equivalent). ERA5-Land's snow
-  depth is an **average over the whole 9 km cell**: when only part of the cell is snow-covered,
-  the published depth is the snow spread over the whole cell. "5 cm" therefore means "5 cm of
-  snow on average across the cell", which is not the same as a ruler reading at one spot.
+- **Grid:** cells of about 9 km in mid-latitudes (cells get narrower towards the poles). We
+  calculate snow on land only.
+- **Variable:** snow depth, in centimetres of snow. Snow depth is an **average over the whole
+  9 km cell**: "5 cm" therefore means "5 cm of snow on average across the cell", which is not the
+  same as snow depth at one spot.
+- **Time period covered:** every 24, 25 and 26 December from **1950 to 2025** (76 years).
 - **Daily values:** we download the official *daily statistics* product
   (`derived-era5-land-daily-statistics`), which averages the 24 hourly values of each day. A day
   is a **UTC calendar day** (see limitations).
-- **Days:** 24, 25 and 26 December.
 - **Land only:** ERA5-Land also simulates snow on lakes and coastal water. Cells that are mostly
   sea or lake (land-sea mask below 0.5, or lake cover of 0.5 or more) are left blank, so Lake
   Michigan or Lake Ladoga show as water rather than as land with little snow.
@@ -32,23 +29,20 @@ so "at least 5 cm" means exactly that.
 
 ## What counts as a white Christmas
 
-A grid cell has a white Christmas in a given year when ERA5-Land's daily-mean snow depth reaches a
-**threshold**. The site offers two thresholds and three rules.
+A grid cell has a white Christmas in a given year when ERA5-Land's daily-mean snow depth reaches the
+5 cm threshold. Otherwise the year counts as *green*: no snow, or too little.
 
-### The threshold: 5 cm, calibrated to weather stations (default), or the raw 1 cm
+### The threshold: 5 cm, calibrated to weather stations (default)
 
 Most people mean "snow on the ground", and weather services count that as at least 1 cm on a
-snow ruler. Taken literally, ERA5-Land at ≥ 1 cm is far too snowy: compared with weather stations
-it gives a white Christmas Day about **24 percentage points too often** (Munich 72 % against about
-34 % measured, Chicago 72 % against 39 %; see the station check below). ERA5-Land carries too much
-thin, patchy snow in the lowlands, a bias also reported in the scientific literature.
+snow ruler. However, ERA5-Land is a model output and simulates too much snow in the lowlands. So
+taking ERA5-Land snow depth at ≥ 1 cm produces a much higher chance of a white Christmas than
+actually observed: compared with weather stations it gives a white Christmas Day about
+**24 percentage points too often** (Munich 59 % against about 34 % measured, Chicago 73 % against
+39 %, each over the station's own years; see the station check below).
 
-So the **default threshold is 5 cm in ERA5-Land**, the whole-centimetre value that best matches
-"at least 1 cm measured at a weather station". You can switch to the **raw 1 cm** view, which is
-ERA5-Land exactly as published. We show both because the calibrated view is the better estimate of
-what you would have seen outside, while the raw view is the unadjusted reanalysis that other
-studies and datasets use, and the difference between the two is itself a measure of the
-uncertainty. Future projections use the calibrated threshold only.
+Comparing with 30 weather stations, we have chosen a threshold of **5 cm snow depth in
+ERA5-Land**, which best matches "at least 1 cm measured at a weather station" (see below).
 
 ### The three rules
 
@@ -63,20 +57,21 @@ example, 30 % over 1996–2025 means 9 of those 30 Christmases were white.
 
 ## Checked against weather stations
 
-We compare ERA5-Land with weather stations that measured snow depth on 25 December for decades,
-from NOAA's Global Historical Climatology Network (GHCN-Daily). The check is part of the pipeline
-(`whitexmas stations`), with the station list in `config/pipeline.yaml`, and it writes a full
-report (`snow_variable_check.html`).
+We checked ERA5-Land against 46 weather stations that measured snow depth on 25 December for
+decades, from NOAA's Global Historical Climatology Network (GHCN-Daily), and used 30 of them for
+the calibration.
 
 - **Observed:** a station has a white Christmas Day when its snow depth on 25 December is at least
-  1 cm. US stations report whole inches, so for them it is "at least 1 inch as rounded by the
-  observer", about 1.3 cm.
+  1 cm. US stations report whole inches: there it means at least half an inch, which the observer
+  rounds to a whole inch (about 1.3 cm).
 - **ERA5-Land:** the same grid cell the map uses for that location, daily-mean snow depth on
   25 December, over exactly the years the station covers.
-- **Stations:** 46 with at least 15 overlapping years. 30 are used for the calibration. Left out:
-  9 that are white almost every year (every threshold agrees there), 4 with patchy records (often
-  reporting snow only when there is some, which inflates their frequency), and 3 whose cell is more
-  than 200 m higher or lower than the station (valley towns under a mountain cell, such as Sion).
+- **Stations:** 46 with at least 15 overlapping years. 30 are used for the calibration, covering
+  the United States (12), Canada (6), Germany (4), Norway (3), Switzerland (2), Sweden, the
+  Netherlands and Austria (one each). Left out: 9 that are white almost every year (every
+  threshold agrees there), 4 with patchy records (often reporting snow only when there is some,
+  which inflates their frequency), and 3 whose cell is more than 200 m higher or lower than the
+  station (valley towns under a mountain cell, such as Sion).
 - **Result:**
 
   | ERA5-Land threshold | Mean difference to stations | Typical error per station |
@@ -88,8 +83,8 @@ report (`snow_variable_check.html`).
 
   At 5 cm, ERA5-Land and the station agree on white or green in 84 % of station-years. Repeating
   the choice 30 times, each time leaving one station out, picks 5 cm 29 times and 6 cm once.
-- **Timing is not the cause:** using the morning value instead of the daily mean (06 UTC in Europe,
-  12–13 UTC in North America) changes the difference by less than one percentage point.
+  Using the morning measurement instead of the daily mean (06 UTC in Europe, 12–13 UTC in North
+  America) changes the difference by less than one percentage point.
 - **Scope:** the 30 stations are in Europe and North America, between 40° and 70° N, from sea level
   to 1,611 m (Denver). The calibration is not tested for high mountains, other climates or the
   Southern Hemisphere, where 25 December is midsummer. Individual places can still be off by about
@@ -120,6 +115,55 @@ practice means every land cell.
 - We do **not** show trends for single decades: a slope through ten yes/no values is mostly noise.
   For decades we show the probability itself, so you can compare them.
 
+## Future change
+
+The **Future** tab shows how the chance of a white Christmas changes in a warmer world: at +1.5,
++2 and +3 °C of global warming above the 1850–1900 average.
+
+- **Climate models.** We use 19 global climate models (CMIP6) that publish daily snow. Each model
+  is compared only with itself. We count how often it has snow on the ground at Christmas in its
+  own recent past (1996–2025, the same years as the observations) and in the 20 years in which
+  that model is 1.5, 2 or 3 °C warmer than in 1850–1900. Because only this change is used, a model
+  that is too snowy or not snowy enough overall still tells us something useful about the change.
+- **Snow in the models.** The models give snow as water, not depth. We count a day as white from
+  2.5 kg of snow water per m², about 1 cm of settled snow. The result hardly depends on that
+  choice, because again only each model's change is used.
+- **Fewer chance effects.** One day in 20 years is a very noisy count, so for each model we use
+  every day from 18 December to 1 January: the share of those days with snow on the ground is its
+  Christmas snow frequency.
+- **Applying the change.** The change is calculated in log-odds, the scale on which snow responds
+  smoothly to temperature, which keeps every result between 0 and 100 %. It is spread from the
+  models' grids (about 100 km) to ERA5-Land's 9 km grid and applied to today's chance from
+  ERA5-Land (1996–2025, Snow on Christmas Day, calibrated 5 cm). Munich, for example: 27 % today,
+  21 % at +1.5 °C, 18 % at +2 °C and 11 % at +3 °C. (The 34 % measured at Munich's station, above,
+  is the station over its own years since 1954; the 27 % is the map's value for 1996–2025.)
+- **The range.** The map and the place panel show the middle value of the 19 models (the median),
+  and as the likely range the spread between them (10th to 90th percentile). On the change map,
+  cells are hatched where fewer than two thirds of the models agree whether the chance goes up or
+  down.
+- **When.** A warming level is not a date. On a middle emissions path (SSP2-4.5) the models reach
+  +1.5 °C around the 2030s and +2 °C around the 2040s. Only 7 of the 19 reach +3 °C by 2100 on
+  that path, so +3 °C is labelled "late this century or later". Faster or slower emission cuts
+  move these dates, but the snow at a given warming level stays about the same.
+- **Choosing the models.** A model is left out if its snow amount is less than a quarter or more
+  than four times ERA5-Land's, if its map of snowy Christmases matches ERA5-Land poorly (pattern
+  correlation below 0.8), or if it is off by more than 35 percentage points where Christmas snow
+  is uncertain.
+- **Checked against the past.** We ran the method on the past: each model's change from
+  1961–1990 to 1996–2025, applied to ERA5-Land's 1961–1990, compared with what ERA5-Land shows
+  for 1996–2025. It got the direction right and about two thirds of the size of the decline (land
+  between 25° and 75° N: −2.0 percentage points projected, −3.0 observed). Single models on their
+  own did no better than assuming no change; only the median of all 19 had skill, and it still
+  underestimated the decline, so the projections are, if anything, cautious.
+- **Limits.** Projections exist only for Snow on Christmas Day at the calibrated threshold. Models
+  work on grids of about 100 km, so mountains and coasts are smoothed: the change at a ski resort
+  is the change of the 100 km box around it. 20-year windows are short, so part of the spread
+  between models is chance, not model differences. Some models are already near +1.5 °C in
+  1996–2025, so their +1.5 °C change is small.
+
+The full method and results are in the
+[projection notes](https://github.com/Kochal/white_xmas/blob/main/docs/projections.md).
+
 ## Glaciers and ice sheets
 
 On glaciers and ice sheets (Greenland, Antarctica, Svalbard, high mountains) ERA5-Land carries a
@@ -129,10 +173,11 @@ is treated as **glacier** when both:
 
 1. ERA5-Land's own glacier mask covers at least half of the cell, and
 2. it had at least 1 cm of snow on at least one of the three days in **every** year from 1950 to
-   2025 (the same rule for both thresholds, so the glacier areas do not change when you switch).
+   2025.
 
-Glacier cells are drawn **hatched grey** on every map layer and flagged in the place panel, and they
-are left out of the country averages.
+Glacier cells are drawn **hatched grey** (grey lines on light grey) on every map layer and flagged
+in the place panel, and they are left out of the country averages. The other hatching on the site,
+for a trend that could be chance or for models that disagree, is dark lines over the colour.
 
 ## Countries
 
@@ -153,7 +198,7 @@ nearest land cell within two cells (about 20 km); places with no land cell that 
 From about 11 December the map has a **Forecast** tab for this year's Christmas. It comes from
 the ensemble forecast of the European Centre for Medium-Range Weather Forecasts (ECMWF IFS ENS,
 [open data](https://www.ecmwf.int/en/forecasts/datasets/open-data), CC BY 4.0): 50 runs of the
-same model from slightly different starting points, on a 0.25° grid (about 25 km), reaching 15
+same model from slightly different starting points, on a grid of about 25 km, reaching 15
 days ahead. It is refreshed with every new run, twice a day.
 
 - **Snow on the ground.** For each run we compute the snow depth from the model's snow water
@@ -165,7 +210,7 @@ days ahead. It is refreshed with every new run, twice a day.
 - **Snow falling.** A different question: how many runs have at least **2 mm water equivalent** of
   snowfall on at least one of 24, 25 or 26 December (00–24 UTC), from
   the model's snowfall field. Snow can fall and melt, or lie without new snow falling. Its normal
-  (the "Normal 1996–2025" switch, and "Usually …" in the place panel) is the share of years
+  (the "Usual 1996–2025" switch, and "Usually …" in the place panel) is the share of years
   1996–2025 in which ERA5-Land had at least the same 2 mm water equivalent of snowfall on one of
   those days, from ERA5-Land's hourly snowfall at 00 UTC of 25, 26 and 27 December (the daily
   totals of the 24th to the 26th; the daily-statistics product used for snow depth has no
@@ -195,7 +240,7 @@ days ahead. It is refreshed with every new run, twice a day.
     on average (−1.8 percentage points, mean absolute difference 8 points; 1.5 mm gives +2.1). By
     source, 1.5 mm fits North America best and 2 mm Germany. Over 1996–2025 alone (238 stations),
     2 mm is again the best (−1.9 points). The site uses 2 mm.
-  - *How firm.* Leaving out one station at a time picks 2 mm in 264 of 266 cases. That shows the
+  - *Robustness.* Leaving out one station at a time picks 2 mm in 264 of 266 cases. That shows the
     choice doesn't hinge on a few stations, not that 2 mm is right everywhere: the two regions
     each prefer a different amount (North America 1.5 mm, Germany 2 mm; Germany 3 mm without the
     day matching), and at a single place the share can differ from the station's by 10 points or
@@ -203,38 +248,23 @@ days ahead. It is refreshed with every new run, twice a day.
     everywhere by one day gives 1.5 mm (+1.7 points, against −2.2 at 2 mm).
   - Stations were chosen from the station inventories (the longest record per 2° box in North
     America, per 1° box in Germany) with the snow-depth check's rules for patchy records and
-    elevation; the full table, with all these variants, is in
-    `products/sanity/snowfall_station_check.html` (`whitexmas stations-snowfall`). ECA&D's
-    European station data could not be used: its licence allows no redistribution of results.
-- **When.** A rule appears once every hour it needs is within the forecast's 15 days: Christmas
-  Day with the run of 11 December 00 UTC, the three-day rules and snow falling with the run of
-  12 December 00 UTC (each online about 9 hours later). Until then the tab says when, and shows
-  no numbers. From Christmas Eve on, the forecast stays on the run of 24 December 00 UTC, the last
-  one that covers all three days; the site calls it the final forecast.
-- **Coasts and lakes.** The forecast model counts a 0.25° cell as sea when less than half of it is
+    elevation.
+- **When the forecast appears.** The forecast reaches 15 days ahead, so each rule appears only
+  once a run covers all the hours it needs:
+  - Snow on Christmas Day: from the run of 11 December, 00 UTC.
+  - The three-day rules and Snow falling: from the run of 12 December, 00 UTC.
+
+  A run is online about 9 hours after its start time. Until then the Forecast tab says on which
+  day the forecast arrives and shows no numbers. After that it is updated twice a day. The run of
+  24 December, 00 UTC is the last one that covers all three days from their start, so from
+  Christmas Eve on the site keeps that run and calls it the final forecast.
+- **Coasts and lakes.** The forecast model counts a 25 km cell as sea when less than half of it is
   land, which takes in places such as Tallinn, Edinburgh or Duluth. There the place panel uses the
   nearest land cell of the forecast within two cells (about 50 km) and says so.
 - **Glaciers.** On ice sheets and glaciers the model keeps metres of snow water (it caps at 10 m),
-  so every run is white. As in the history maps, cells where the median run holds at least 5 m of
-  snow water are greyed out on the snow-depth maps, and the place panel says the model has a
-  glacier there instead of giving a count. Snow falling is still shown there.
-
-Read it with care:
-
-- **Model snow is not ERA5-Land.** The thresholds were calibrated against ERA5-Land at 0.1°, and
-  the forecast model's snow, at 0.25°, can be systematically deeper or shallower, especially in
-  mountains and along coasts. The forecast and the history of the same place can therefore
-  disagree even when the weather is ordinary. A spot check of the run of 2 December 2026 at six
-  cities matched an independent reading of the same ensemble (Open-Meteo) within one or two runs,
-  which checks the processing, not the model.
-- **Ten to fifteen days ahead, skill is modest.** At that range a forecast is only a little better
-  than the usual odds; it sharpens as Christmas gets closer, and the site says how many days ahead
-  the shown run looks. That is why the map shows the share of runs and the normal side by side,
-  not a yes or no.
-- **Snow falling counts UTC days**, like the history: in East Asia or on the Pacific coast of
-  North America a "25 December" is shifted by 8 or 9 hours from the local day.
-- **No forecast before about 11 December.** Longer-range forecasts (ECMWF's 46-day ensemble) are
-  not published as open data, so the site shows nothing rather than a guess.
+  so every run is white. Cells where the median run holds at least 5 m of snow water are drawn
+  hatched grey on the snow-depth maps, like glaciers in the history maps, and the place panel says
+  the model has a glacier there instead of giving a count. Snow falling is still shown there.
 
 ## Limitations: read this before quoting a number
 
@@ -247,19 +277,26 @@ Read it with care:
   calls every Christmas there white.
 - **The calibration is an average.** 5 cm matches the stations on average; at a single place the
   difference is typically about 8 percentage points either way (see the station check).
-- **The day is a UTC day.** Daily means run from midnight to midnight UTC. In Europe that is within
-  an hour or two of local time, but in North America the "25 December" average runs from the
-  evening of the 24th to the evening of the 25th local time, and in East Asia from the morning of
-  the 25th to the morning of the 26th. The station check found this changes the numbers by less
-  than one percentage point.
 - **A reanalysis is a model.** ERA5-Land's snow is not measured directly: it is simulated from
   ERA5 weather, which assimilates observations. It tends to be less reliable where few weather
   stations exist.
 - **Earlier years are less certain.** Fewer observations went into the reanalysis in the 1950s and
   1960s, especially outside Europe and North America.
-- **The old maps are not comparable.** An earlier version of this analysis counted a single hour
-  with 1 cm of snow at any time over the three days, and counted the sea as 0 %. Its numbers are
-  higher and should not be compared with these.
+- **The day is a UTC day.** Daily means run from midnight to midnight UTC. In Europe that is within
+  an hour or two of local time, but in North America the "25 December" average runs from the
+  evening of the 24th to the evening of the 25th local time, and in East Asia from the morning of
+  the 25th to the morning of the 26th. The station check found this changes the numbers by less
+  than one percentage point.
+- **No forecast before about 11 December.** Longer-range forecasts (ECMWF's 46-day ensemble) are
+  not published as open data, so the site shows nothing rather than a guess.
+- **Forecast snow depth can behave differently from ERA5-Land.** The thresholds were calibrated
+  against ERA5-Land on its 9 km grid, and the forecast model's snow, on a 25 km grid, can be
+  systematically deeper or shallower, especially in mountains and along coasts. The forecast and the history of the same
+  place can therefore disagree even when the weather is ordinary.
+- **Ten to fifteen days ahead, skill is modest.** At that range a forecast is only a little better
+  than the usual odds; it sharpens as Christmas gets closer, and the site says how many days ahead
+  the shown run looks. That is why the map shows the share of runs and the normal side by side,
+  not a yes or no.
 
 ## Licence and citation
 
