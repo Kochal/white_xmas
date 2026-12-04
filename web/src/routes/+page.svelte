@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { onMount, tick } from 'svelte';
+	import { onMount, tick, untrack } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { DATA_BASE } from '#lib/config.ts';
 	import type { Layer, Manifest } from '#lib/data/manifest.ts';
@@ -11,7 +11,12 @@
 	import PlaceSearch from '#lib/components/PlaceSearch.svelte';
 	import Legend from '#lib/map/Legend.svelte';
 	import MapView from '#lib/map/MapView.svelte';
-	import { pickSnowDay } from '#lib/map/satellite.ts';
+	import {
+		newestCompleteDay,
+		pickSnowDay,
+		pickSnowDayAgain,
+		type SnowPick
+	} from '#lib/map/satellite.ts';
 	import {
 		NOT_LOCATED,
 		canLocate,
@@ -73,12 +78,28 @@
 	/** Snow now: the day shown; undefined until asked (only once the tab is picked, so GIBS
 	 *  gets no request otherwise), null when GIBS has neither day. */
 	let snowDay = $state<string | null | undefined>(undefined);
-	let snowAsked = false;
+	let snowPick: SnowPick | null = null;
+	let snowPicking = false;
+	// picks the day when the tab is opened, and again on a later opening after a failure or
+	// once 06:00 UTC has made a newer day complete (the day shown stays until the new one is in)
 	$effect(() => {
-		if (!snowNow || snowAsked) return;
-		snowAsked = true;
-		pickSnowDay(new Date(), (url) => fetch(url)).then((d) => (snowDay = d));
+		if (snowNow) untrack(pickSnow);
 	});
+	function pickSnow() {
+		if (snowPicking) return;
+		const now = new Date();
+		if (!pickSnowDayAgain(snowPick, now)) return;
+		snowPicking = true;
+		if (snowDay === null) snowDay = undefined; // "Loading…" instead of "not available"
+		const newest = newestCompleteDay(now);
+		pickSnowDay(now, (url) => fetch(url))
+			.then((d) => {
+				snowPick = { newest, day: d };
+				// a failed retry keeps a day that is still shown
+				if (d !== null || snowDay === undefined) snowDay = d;
+			})
+			.finally(() => (snowPicking = false));
+	}
 	const kinds = $derived<TabKind[]>(
 		manifest ? availableKinds(manifest, selection.definition, selection.threshold) : []
 	);
@@ -155,7 +176,7 @@
 			: (forecast?.snowfall?.amount_mm_we ?? manifest?.snowfall?.amount_mm_we)
 	);
 	const legendSubtitle = $derived.by(() => {
-		if (snowNow) return snowDay ? `Satellite, ${dayLabel(snowDay)}` : '';
+		if (snowNow) return snowDay ? `Satellite, ${dayLabel(snowDay)} · NASA` : '';
 		if (!definition) return '';
 		if (isForecast(selection.kind) && selection.period === 'snowfall')
 			return `Dec 24–26 · ${snowfallAmount(snowfallMm)}`;
@@ -180,6 +201,20 @@
 	let locateError = $state<string | null>(null);
 	let locatable = $state(false);
 	let mapReady = $state(false);
+	let stage: HTMLDivElement;
+
+	// On phones the legend sits above the map's attribution (NASA, ERA5-Land, OpenFreeMap), which
+	// spans the width there: its height is kept in --attrib-h, as it folds and unfolds.
+	$effect(() => {
+		if (!mapReady) return;
+		const attrib = stage.querySelector<HTMLElement>('.maplibregl-ctrl-attrib');
+		if (!attrib) return;
+		const ro = new ResizeObserver(() =>
+			stage.style.setProperty('--attrib-h', `${attrib.offsetHeight}px`)
+		);
+		ro.observe(attrib);
+		return () => ro.disconnect();
+	});
 	/** Bumped by every selection, so a slow geolocation answer can't replace a newer choice. */
 	let selectionSeq = 0;
 
@@ -369,7 +404,7 @@
 	<link rel="preconnect" href="https://tiles.openfreemap.org" crossorigin="anonymous" />
 </svelte:head>
 
-<div class="stage" class:with-panel={!!at}>
+<div class="stage" class:with-panel={!!at} bind:this={stage}>
 	{#if manifest}
 		<MapView
 			bind:this={mapView}
@@ -514,7 +549,7 @@
 					{#if snowNow}
 						<p class="level-note" data-testid="snow-now-note">
 							{snowDay
-								? `What satellites saw on ${dayLabel(snowDay)}. Grey: clouds hid the ground.`
+								? `What satellites saw on ${dayLabel(snowDay)}. Grey: clouds or darkness hid the ground.`
 								: snowDay === null
 									? 'The satellite map is not available right now.'
 									: 'Loading the satellite map…'}
@@ -852,7 +887,8 @@
 		}
 		.overlay-legend {
 			left: 8px;
-			bottom: 8px;
+			/* above the attribution (10 px from the bottom), so its credits stay readable */
+			bottom: calc(var(--attrib-h, 0px) + 16px);
 		}
 		/* the expanded place sheet takes the whole stage; the search card would cover it */
 		.overlay-top.hidden-mobile,

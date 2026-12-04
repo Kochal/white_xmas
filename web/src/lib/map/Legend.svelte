@@ -295,10 +295,10 @@
 		background: rgb(39 116 214 / 0.92);
 	}
 	.bare {
-		background: rgb(93 138 91 / 0.43);
+		background: rgb(93 138 91 / 0.55);
 	}
 	.cloud {
-		background: rgb(150 156 166 / 0.63);
+		background: rgb(185 190 198 / 0.75);
 	}
 	.classes {
 		margin-bottom: 2px;

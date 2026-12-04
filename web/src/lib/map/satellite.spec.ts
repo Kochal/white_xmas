@@ -4,6 +4,7 @@ import {
 	SNOW_NOW_COLORS,
 	newestCompleteDay,
 	pickSnowDay,
+	pickSnowDayAgain,
 	recolorSnowTile,
 	snowTileUrl
 } from './satellite';
@@ -165,6 +166,34 @@ describe('recolorSnowTile', () => {
 	it('returns anything that is not a paletted PNG unchanged', () => {
 		const junk = new TextEncoder().encode('<html>404</html>');
 		expect(recolorSnowTile(junk)).toBe(junk);
+	});
+});
+
+describe('pickSnowDayAgain (the tab is opened again)', () => {
+	const at = (t: string) => new Date(t);
+
+	it('picks when nothing was picked yet', () => {
+		expect(pickSnowDayAgain(null, at('2026-12-04T16:00:00Z'))).toBe(true);
+	});
+
+	it('keeps a good pick while the newest complete day is the same', () => {
+		const last = { newest: '2026-12-03', day: '2026-12-03' };
+		expect(pickSnowDayAgain(last, at('2026-12-04T23:59:00Z'))).toBe(false);
+		// a fallback day is kept too: the newest day was missing a moment ago
+		expect(
+			pickSnowDayAgain({ newest: '2026-12-03', day: '2026-12-02' }, at('2026-12-04T20:00:00Z'))
+		).toBe(false);
+	});
+
+	it('picks again after a failure', () => {
+		const last = { newest: '2026-12-03', day: null };
+		expect(pickSnowDayAgain(last, at('2026-12-04T16:01:00Z'))).toBe(true);
+	});
+
+	it('picks again once 06:00 UTC has made a newer day complete', () => {
+		const last = { newest: '2026-12-02', day: '2026-12-02' }; // picked at 05:30 UTC
+		expect(pickSnowDayAgain(last, at('2026-12-04T05:59:00Z'))).toBe(false);
+		expect(pickSnowDayAgain(last, at('2026-12-04T06:00:00Z'))).toBe(true);
 	});
 });
 

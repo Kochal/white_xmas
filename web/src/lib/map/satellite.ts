@@ -42,8 +42,10 @@ type Rgba = [number, number, number, number];
  *  grey match the year strip's green years and no-data cells. */
 export const SNOW_NOW_COLORS = {
 	snow: [39, 116, 214, 235] as Rgba,
-	noSnow: [93, 138, 91, 110] as Rgba,
-	cloud: [150, 156, 166, 160] as Rgba
+	// no snow and cloud stay apart for red-green colour-blind visitors too (simulated
+	// deuteranopia: ΔE 16 on the light map, 32 on the dark one)
+	noSnow: [93, 138, 91, 140] as Rgba,
+	cloud: [185, 190, 198, 191] as Rgba
 };
 
 /** GIBS colours (colormap MODIS_NDSI_Snow_Cover) of the classes that aren't snow. In the tile
@@ -149,6 +151,20 @@ export async function pickSnowDay(
 		}
 	}
 	return null;
+}
+
+/** What was picked last: the newest complete day at that moment, and the day shown (null: none). */
+export interface SnowPick {
+	newest: string;
+	day: string | null;
+}
+
+/**
+ * Whether to pick the day again when the tab is opened: when nothing was picked, when the last
+ * pick failed (it may have been the network), or when a newer day has become complete since.
+ */
+export function pickSnowDayAgain(last: SnowPick | null, now: Date): boolean {
+	return !last || last.day === null || newestCompleteDay(now) !== last.newest;
 }
 
 /** The custom protocol of the snow tiles: `gibs-snow://<day>/<z>/<y>/<x>`. */
