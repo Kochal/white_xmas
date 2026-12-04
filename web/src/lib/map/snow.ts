@@ -10,6 +10,7 @@
  *   get no snow.
  */
 import type { Colormap, Layer, Manifest } from '#lib/data/manifest.ts';
+import { resolveLayer } from './layers.ts';
 
 /** Below this chance (in %) no flakes fall: "almost never" should look bare. */
 export const MIN_CHANCE = 5;
@@ -24,26 +25,16 @@ const GREYS = [224, 150, 90];
 export function snowLayer(m: Manifest, layer: Layer | null): Layer | null {
 	if (!layer) return null;
 	if (m.colormaps[layer.colormap]?.unit === '%' || layer.colormap === 'probability') return layer;
-	const same = (l: Layer) => l.definition === layer.definition && l.threshold === layer.threshold;
+	// the chance view the tabs would show for the same rule, threshold and period
+	const chance = (kind: 'probability' | 'projection', period: string) =>
+		resolveLayer(m, { definition: layer.definition, threshold: layer.threshold, kind, period });
 	switch (layer.kind) {
 		case 'change':
-			return (
-				m.layers.find((l) => l.kind === 'probability' && same(l) && l.window === layer.to) ?? null
-			);
+			return chance('probability', layer.to);
 		case 'trend':
-			return (
-				m.layers.find((l) => l.kind === 'probability' && same(l) && l.window === layer.window) ??
-				null
-			);
+			return chance('probability', layer.window);
 		case 'projection_change':
-			return (
-				m.layers.find(
-					(l) =>
-						l.kind === 'projection' &&
-						same(l) &&
-						Math.abs(l.warming_level - layer.warming_level) < 1e-9
-				) ?? null
-			);
+			return chance('projection', String(layer.warming_level));
 		default:
 			return null;
 	}
