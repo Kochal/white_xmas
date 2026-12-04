@@ -36,7 +36,7 @@ A grid cell has a white Christmas in a given year when ERA5-Land's daily-mean sn
 
 Most people mean "snow on the ground", and weather services count that as at least 1 cm on a
 snow ruler. However, ERA5-Land is a model output and simulates too much snow in the lowlands. So
-taking ERA5-Land snow cover at ≥ 1 cm produces a much higher chance of a white Christmas than
+taking ERA5-Land snow depth at ≥ 1 cm produces a much higher chance of a white Christmas than
 actually observed: compared with weather stations it gives a white Christmas Day about
 **24 percentage points too often** (Munich 72 % against about 34 % measured, Chicago 72 % against
 39 %; see the station check below).
