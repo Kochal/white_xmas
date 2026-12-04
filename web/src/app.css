@@ -17,6 +17,7 @@
 	--radius: 10px;
 	--font: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
 	--header-h: 52px;
+	--snow: #cdd8e6; /* faint: muted text keeps 4.5:1 over a flake (drawn at most 75% opaque) */
 }
 
 @media (prefers-color-scheme: dark) {
@@ -35,6 +36,7 @@
 		--nodata: #4a5262;
 		--warn: #f0b357;
 		--shadow: 0 1px 2px rgb(0 0 0 / 0.3), 0 4px 16px rgb(0 0 0 / 0.35);
+		--snow: #38455a;
 	}
 }
 
@@ -44,10 +46,14 @@
 	box-sizing: border-box;
 }
 
+/* The page background is on html only, so the snow canvas (z-index -1) shows above it. */
+html {
+	background: var(--bg);
+}
+
 html,
 body {
 	margin: 0;
-	background: var(--bg);
 	color: var(--text);
 	font: 16px/1.5 var(--font);
 	-webkit-text-size-adjust: 100%;

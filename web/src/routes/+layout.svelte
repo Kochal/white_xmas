@@ -2,7 +2,9 @@
 	import '../app.css';
 	import { asset } from '$app/paths';
 	import favicon from '#lib/assets/favicon.svg';
+	import { page } from '$app/state';
 	import SiteHeader from '#lib/components/SiteHeader.svelte';
+	import Snowfall from '#lib/components/Snowfall.svelte';
 	import type { LayoutProps } from './$types';
 
 	let { children }: LayoutProps = $props();
@@ -15,6 +17,10 @@
 	<meta name="theme-color" content="#0f141c" media="(prefers-color-scheme: dark)" />
 </svelte:head>
 
+{#if page.route.id !== '/'}
+	<!-- D-14: snow behind every page except the map -->
+	<Snowfall />
+{/if}
 <a class="skip-link" href="#main">Skip to content</a>
 <SiteHeader />
 <main id="main">
