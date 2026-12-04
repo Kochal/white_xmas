@@ -11,7 +11,8 @@
 	import PlaceSearch from '#lib/components/PlaceSearch.svelte';
 	import Legend from '#lib/map/Legend.svelte';
 	import MapView from '#lib/map/MapView.svelte';
-	import { thresholdById, thresholdShortLabel } from '#lib/data/manifest.ts';
+	import { thresholdById } from '#lib/data/manifest.ts';
+	import { canLocate, locate, locateErrorText } from '#lib/geolocate.ts';
 	import {
 		FUTURE_MODE_LABELS,
 		KIND_LABELS,
@@ -24,7 +25,6 @@
 		warmingLevelNote,
 		periodOptions,
 		resolveLayer,
-		thresholdHasLayers,
 		type Selection,
 		type TabKind
 	} from '#lib/map/layers.ts';
@@ -67,27 +67,6 @@
 		manifest ? futureModes(manifest, selection.definition, selection.threshold) : []
 	);
 	const threshold = $derived(manifest ? thresholdById(manifest, selection.threshold) : null);
-	const rawThreshold = $derived(manifest?.thresholds.find((t) => !t.default) ?? null);
-	const rawUnavailable = $derived(
-		!!manifest &&
-			!!rawThreshold &&
-			!isForecast(selection.kind) &&
-			!thresholdHasLayers(manifest, rawThreshold.id, selection.definition)
-	);
-	const rawDefinitions = $derived(
-		manifest && rawThreshold
-			? manifest.definitions
-					.filter((d) => thresholdHasLayers(manifest!, rawThreshold.id, d.id))
-					.map((d) => d.label)
-			: []
-	);
-	/** Projections exist for the calibrated threshold only (contract v1.5). */
-	const futureNote = $derived(
-		!!manifest &&
-			!!threshold &&
-			!threshold.default &&
-			futureModes(manifest, selection.definition).length > 0
-	);
 	const tabOf = (k: TabKind): TabKind =>
 		isFuture(k) ? 'projection' : isForecast(k) ? 'forecast' : k;
 	const forecast = $derived(manifest?.forecast ?? null);
@@ -156,15 +135,16 @@
 	const legendSubtitle = $derived.by(() => {
 		if (!definition) return '';
 		if (isForecast(selection.kind) && selection.period === 'snowfall')
-			return `Dec 24–26 (UTC days) · ≥ ${snowfallMm} mm water equivalent`;
+			return `Dec 24–26 · ≥ ${snowfallMm} mm water equivalent`;
 		const period = isForecast(selection.kind)
 			? selection.kind === 'forecast' && forecast
 				? runLabel(forecast)
 				: fcNormalLabel
 			: (periods.find((p) => p.value === selection.period)?.label ?? '');
+		// the site shows the calibrated threshold only (D-8); the subtitle still names it
 		const th =
-			manifest && manifest.thresholds.length > 1 && threshold
-				? `${threshold.default ? 'calibrated' : 'raw'}, ≥ ${threshold.cm} cm`
+			threshold && threshold.station_equivalent_cm !== undefined
+				? `calibrated, ≥ ${threshold.cm} cm`
 				: '';
 		return [period, definition.short, th].filter(Boolean).join(' · ');
 	});
@@ -173,6 +153,30 @@
 	);
 	const fixture = $derived(manifest?.data_version.includes('fixture') ?? false);
 	const glaciers = $derived(manifest?.glacier_style === 'hatched');
+
+	/** The selection came from "Use my location": kept out of the URL until a map click. */
+	let located = $state(false);
+	let locating = $state(false);
+	let locateError = $state<string | null>(null);
+	let locatable = $state(false);
+
+	async function useMyLocation() {
+		if (locating) return;
+		locating = true;
+		locateError = null;
+		try {
+			const p = await locate();
+			located = true;
+			// the nearest land cell, as for a searched place: a coast can fall in a sea cell
+			select(p.lon, p.lat, { name: 'Your location', detail: '' }, 2);
+			mapView?.flyTo(p.lon, p.lat, 8);
+			controlsOpen = false;
+		} catch (e) {
+			locateError = `Location not available: ${locateErrorText(e)}`;
+		} finally {
+			locating = false;
+		}
+	}
 
 	let lookupSeq = 0;
 	async function select(lon: number, lat: number, placeLabel: PlaceLabel | null, nearestLand = 0) {
@@ -220,12 +224,15 @@
 	}
 
 	function pickPlace(p: Place) {
+		located = false;
+		locateError = null;
 		select(p.lon, p.lat, placeLabel(p), 2);
 		mapView?.flyTo(p.lon, p.lat, 7);
 		controlsOpen = false;
 	}
 
 	function closePanel() {
+		located = false;
 		at = null;
 		label = null;
 		lookup = null;
@@ -257,7 +264,8 @@
 			view,
 			selection,
 			at: at ?? undefined,
-			place: label?.name
+			place: label?.name,
+			private: located
 		});
 		if (!ready) return;
 		clearTimeout(urlTimer);
@@ -272,6 +280,7 @@
 	});
 
 	onMount(() => {
+		locatable = canLocate(window);
 		const url = parseUrlState(new URLSearchParams(window.location.search));
 		if (url.view) view = url.view;
 		getDataSource()
@@ -341,7 +350,10 @@
 			{view}
 			selected={at}
 			attribution={forecast ? `${ERA5_ATTRIBUTION} · ${ECMWF_ATTRIBUTION}` : ERA5_ATTRIBUTION}
-			onselect={(lon, lat) => select(lon, lat, null)}
+			onselect={(lon, lat) => {
+				located = false;
+				select(lon, lat, null);
+			}}
 			onviewchange={(v) => (view = v)}
 		/>
 	{/if}
@@ -356,6 +368,28 @@
 						onpick={pickPlace}
 					/>
 				</div>
+				{#if locatable}
+					<button
+						class="locate"
+						aria-label="Use my location"
+						title="Use my location"
+						aria-busy={locating}
+						disabled={locating}
+						data-testid="locate"
+						onclick={useMyLocation}
+					>
+						<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+							<circle cx="12" cy="12" r="4" fill="none" stroke="currentColor" stroke-width="1.8" />
+							<path
+								d="M12 2v4M12 18v4M2 12h4M18 12h4"
+								fill="none"
+								stroke="currentColor"
+								stroke-width="1.8"
+								stroke-linecap="round"
+							/>
+						</svg>
+					</button>
+				{/if}
 				<button
 					class="layers-toggle"
 					aria-expanded={controlsOpen}
@@ -374,43 +408,12 @@
 					<span class="visually-hidden">Map layers</span>
 				</button>
 			</div>
+			{#if locateError}
+				<p class="locate-error" role="status" data-testid="locate-error">{locateError}</p>
+			{/if}
 
 			{#if manifest}
 				<div id="layer-controls" class="layer-controls">
-					{#if manifest.thresholds.length > 1}
-						<fieldset class="kinds thresholds">
-							<legend class="visually-hidden">Snow depth threshold</legend>
-							{#each manifest.thresholds as t (t.id)}
-								{@const usable =
-									isForecast(selection.kind) ||
-									thresholdHasLayers(manifest, t.id, selection.definition)}
-								<label
-									class:checked={selection.threshold === t.id}
-									class:disabled={!usable}
-									title={usable ? t.label : `${t.label}: no maps for this definition`}
-								>
-									<input
-										type="radio"
-										name="threshold"
-										value={t.id}
-										disabled={!usable}
-										checked={selection.threshold === t.id}
-										onchange={(e) => {
-											setSelection({ threshold: t.id });
-											syncRadios(e.currentTarget, (v) => v === selection.threshold);
-										}}
-									/>
-									{thresholdShortLabel(t)}
-								</label>
-							{/each}
-						</fieldset>
-						{#if rawUnavailable}
-							<p class="level-note" data-testid="raw-note">
-								Raw ERA5-Land maps exist for {rawDefinitions.join(', ') || 'another definition'} only;
-								the place panel shows both values.
-							</p>
-						{/if}
-					{/if}
 					<fieldset class="kinds">
 						<legend class="visually-hidden">Map layer</legend>
 						{#each kinds as k (k)}
@@ -437,11 +440,6 @@
 							</label>
 						{/each}
 					</fieldset>
-					{#if futureNote}
-						<p class="level-note" data-testid="future-note">
-							Future projections use the calibrated threshold.
-						</p>
-					{/if}
 					{#if isFuture(selection.kind) && modes.length > 1}
 						<fieldset class="kinds modes">
 							<legend class="visually-hidden">Future view</legend>
@@ -623,10 +621,41 @@
 		flex: 1;
 		min-width: 0;
 	}
+	.locate {
+		display: inline-flex;
+		flex: none;
+		width: 44px;
+		min-height: 44px;
+		align-items: center;
+		justify-content: center;
+		border: 1px solid var(--line);
+		border-radius: 8px;
+		background: var(--surface);
+		color: var(--text);
+		cursor: pointer;
+	}
+	.locate:hover {
+		background: var(--accent-soft);
+	}
+	.locate:focus-visible {
+		outline: 2px solid var(--accent);
+		outline-offset: 1px;
+	}
+	.locate[aria-busy='true'] {
+		opacity: 0.6;
+		cursor: progress;
+	}
+	.locate-error {
+		margin: 6px 2px 0;
+		font-size: 0.8rem;
+		line-height: 1.35;
+		color: var(--warn);
+	}
 	.layers-toggle {
 		display: none;
 		flex: none;
-		width: 42px;
+		width: 44px;
+		min-height: 44px;
 		align-items: center;
 		justify-content: center;
 		border: 1px solid var(--line);
@@ -677,13 +706,6 @@
 	}
 	.modes {
 		margin-top: 6px;
-	}
-	.thresholds {
-		margin-bottom: 6px;
-	}
-	.kinds label.disabled {
-		opacity: 0.45;
-		cursor: not-allowed;
 	}
 	.forecast-note {
 		color: var(--text);

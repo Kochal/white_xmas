@@ -157,8 +157,8 @@ test('Future is offered only for definitions with projections, and the tabs foll
 test('methodology shows the threshold from the data', async ({ page }) => {
 	await page.goto('/methodology/');
 	const box = page.getByTestId('dataset-threshold');
-	await expect(box).toContainText('Calibrated to weather stations');
-	await expect(box).toContainText('Raw ERA5-Land, at least 1 cm');
+	await expect(box).toContainText('at least 5 cm');
+	await expect(box).not.toContainText('Raw');
 	await expect(box).toContainText('Calibrated: 5 cm in ERA5-Land ≈ 1 cm at a weather station.');
 });
 
@@ -175,42 +175,69 @@ test('a slow basemap does not leave a false "unavailable" notice', async ({ page
 	await expect(notice).toBeHidden({ timeout: 20_000 }); // gone once the style arrives
 });
 
-test('threshold switch: calibrated by default, raw ERA5-Land on demand (contract v1.5)', async ({
+test('calibrated only: no threshold switch, and old th=raw links open calibrated (D-8)', async ({
 	page
 }) => {
-	await page.goto('/?at=48.1374,11.5755&place=Munich');
+	await page.goto('/?th=raw&at=48.1374,11.5755&place=Munich');
 	const panel = page.getByTestId('place-panel');
-	const both = panel.getByTestId('both-thresholds');
-	await expect(both).toContainText('calibrated');
-	await expect(both).toContainText('raw ERA5-Land');
-	const calibrated = await panel.getByTestId('headline').innerText();
+	await expect(panel.getByTestId('headline')).toBeVisible();
 	await expect(panel.getByTestId('threshold-note')).toContainText('Calibrated: 5 cm');
+	await expect(panel).not.toContainText('raw ERA5-Land');
+	await expect(panel).not.toContainText('at least 1 cm of snow');
 
 	const layersToggle = page.getByRole('button', { name: 'Map layers' });
 	if (await layersToggle.isVisible()) await layersToggle.click();
-	await expect(page.getByRole('radio', { name: 'Calibrated to stations' })).toBeChecked();
+	await expect(page.getByRole('radio', { name: /Raw ERA5-Land/ })).toHaveCount(0);
+	await expect(page.getByRole('radio', { name: 'Calibrated to stations' })).toHaveCount(0);
 	await expect(page.getByRole('radio', { name: 'Future' })).toHaveCount(1);
+	await expect(page).toHaveURL(/layer=probability/);
+	await expect(page).not.toHaveURL(/th=/);
+});
 
-	await page.getByRole('radio', { name: 'Raw ERA5-Land (1 cm)' }).check();
-	await expect(page).toHaveURL(/th=raw/);
-	await expect(panel.getByTestId('headline')).not.toHaveText(calibrated);
-	await expect(panel).toContainText('at least 1 cm');
-	// projections are calibrated only
-	await expect(page.getByRole('radio', { name: 'Future' })).toHaveCount(0);
-	await expect(page.getByTestId('future-note')).toBeVisible();
+test('Use my location: selects the position without putting it in the URL', async ({
+	page,
+	context
+}) => {
+	await context.grantPermissions(['geolocation']);
+	await context.setGeolocation({ latitude: 47.0712, longitude: 8.6531 });
+	await page.goto('/');
+	const button = page.getByRole('button', { name: 'Use my location' });
+	await expect(button).toBeVisible();
+	const box = await button.boundingBox();
+	expect(box!.width).toBeGreaterThanOrEqual(44);
+	expect(box!.height).toBeGreaterThanOrEqual(44);
+	await expect(page).toHaveURL(/layer=probability/); // the URL sync is running
+	await button.click();
+	const panel = page.getByTestId('place-panel');
+	await expect(panel.getByRole('heading', { name: 'Your location' })).toBeVisible();
+	await expect(panel.getByTestId('headline')).toBeVisible();
+	// wait past the URL debounce: neither at= nor the map centre carries the position
+	await page.waitForTimeout(800);
+	expect(page.url()).not.toMatch(/at=|map=|47\.07|8\.65/);
+});
 
-	// raw maps exist for Snow on Christmas Day only: another definition falls back to calibrated
-	await page.locator('#layer-controls').getByLabel('Definition').selectOption('all_three_days');
-	if (REAL) {
-		// the real export has raw maps for every definition: raw stays selected
-		await expect(page).toHaveURL(/th=raw/);
-		await expect(page.getByTestId('raw-note')).toHaveCount(0);
-	} else {
-		// fixtures have raw maps for Snow on Christmas Day only: falls back to calibrated
-		await expect(page).toHaveURL(/th=calibrated/);
-		await expect(page.getByRole('radio', { name: 'Raw ERA5-Land (1 cm)' })).toBeDisabled();
-		await expect(page.getByTestId('raw-note')).toBeVisible();
-	}
+test('Use my location: a denied permission shows a short message, no dialog', async ({
+	page,
+	context
+}) => {
+	await context.clearPermissions();
+	await page.addInitScript(() => {
+		// a deterministic denial, the same in every browser
+		navigator.geolocation.getCurrentPosition = (_ok, fail) =>
+			fail?.({ code: 1, message: 'denied' } as GeolocationPositionError);
+	});
+	let dialogs = 0;
+	page.on('dialog', (d) => {
+		dialogs++;
+		d.dismiss();
+	});
+	await page.goto('/');
+	await page.getByRole('button', { name: 'Use my location' }).click();
+	await expect(page.getByTestId('locate-error')).toHaveText(
+		'Location not available: permission was denied.'
+	);
+	await expect(page.getByTestId('place-panel')).toHaveCount(0);
+	expect(dialogs).toBe(0);
 });
 
 test('forecast: the Forecast tab shows member counts next to the usual odds', async ({ page }) => {

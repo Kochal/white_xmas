@@ -7,7 +7,6 @@ describe('URL state', () => {
 			view: { zoom: 5.25, lat: 48.1, lon: 11.5 },
 			selection: {
 				definition: 'christmas_day',
-				threshold: 'raw',
 				kind: 'change' as const,
 				period: '1961_1990__1996_2025'
 			},
@@ -16,7 +15,7 @@ describe('URL state', () => {
 		};
 		const qs = serializeUrlState(state);
 		expect(qs).toBe(
-			'?def=christmas_day&th=raw&layer=change&period=1961_1990__1996_2025&map=5.25%2F48.1000%2F11.5000&at=48.1400%2C11.5800&place=Munich'
+			'?def=christmas_day&layer=change&period=1961_1990__1996_2025&map=5.25%2F48.1000%2F11.5000&at=48.1400%2C11.5800&place=Munich'
 		);
 		expect(parseUrlState(new URLSearchParams(qs))).toEqual(state);
 	});
@@ -33,6 +32,31 @@ describe('URL state', () => {
 		expect(s.at).toBeUndefined();
 		expect(s.selection.kind).toBeUndefined();
 		expect(s.selection.definition).toBe('x'); // validated later against the manifest
+	});
+
+	it('opens old links with th=raw, and new links never carry th (calibrated only)', () => {
+		const s = parseUrlState(new URLSearchParams('def=christmas_day&th=raw&layer=probability'));
+		expect(s.selection.threshold).toBeUndefined();
+		expect(s.selection.kind).toBe('probability');
+		expect(
+			serializeUrlState({ selection: { definition: 'christmas_day', threshold: 'raw' } })
+		).toBe('?def=christmas_day');
+	});
+
+	it('keeps a position from "Use my location" out of the shareable URL', () => {
+		const view = { zoom: 8, lat: 48.1, lon: 11.5 };
+		const at = { lat: 48.1374, lon: 11.5755 };
+		const qs = serializeUrlState({
+			view,
+			selection: {},
+			at,
+			place: 'Your location',
+			private: true
+		});
+		// the map centre would give the position away too (the map flies there)
+		expect(qs).toBe('');
+		// a map click afterwards is an ordinary, shareable selection
+		expect(serializeUrlState({ view, selection: {}, at })).toContain('at=48.1374%2C11.5755');
 	});
 
 	it('leaves out what is not set', () => {
