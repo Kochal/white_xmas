@@ -140,6 +140,51 @@ test('Snow now: no request goes to NASA unless the tab is opened', async ({ page
 	expect(asked).toEqual([]);
 });
 
+test('Snow now: the legend names the source and leaves the map credits readable', async ({
+	page
+}) => {
+	await mockGibs(page, ['2026-12-03']);
+	await page.goto('/?layer=snow_now');
+	await expect(page.getByLabel('Legend')).toContainText('Satellite, 3 Dec · NASA');
+	// every credit (NASA GIBS, OpenFreeMap, ERA5-Land, ECMWF…) is on top where it starts,
+	// on phones too, where the attribution spans the width under the legend
+	const links = page.locator('.maplibregl-ctrl-attrib-inner a');
+	await expect(links.first()).toHaveText('NASA GIBS');
+	await expect
+		.poll(() =>
+			links.evaluateAll((as) =>
+				as
+					.filter((a) => {
+						const r = a.getBoundingClientRect();
+						const top = document.elementFromPoint(r.left + 2, r.top + r.height / 2);
+						return !a.closest('.maplibregl-ctrl-attrib')!.contains(top);
+					})
+					.map((a) => a.textContent)
+			)
+		)
+		.toEqual([]);
+});
+
+test('Snow now: opening the tab again after a failure tries again', async ({ page }) => {
+	let up = false;
+	await page.route(GIBS, (route) =>
+		up && route.request().url().includes('/2026-12-03/')
+			? route.fulfill({
+					contentType: 'image/png',
+					body: TILE,
+					headers: { 'access-control-allow-origin': '*' }
+				})
+			: route.fulfill({ status: 404, contentType: 'text/html', body: 'Not found' })
+	);
+	await page.goto('/?layer=snow_now');
+	await expect(page.getByTestId('snow-now-unavailable')).toBeVisible();
+	up = true;
+	await openLayers(page);
+	await page.getByRole('radio', { name: 'Probability' }).check();
+	await page.getByRole('radio', { name: 'Snow now' }).check();
+	await expect(page.getByLabel('Legend')).toContainText('Satellite, 3 Dec');
+});
+
 test('methodology has a Snow now section the legend links to', async ({ page }) => {
 	await page.goto('/methodology#snow-now');
 	const h = page.locator('h2#snow-now');
