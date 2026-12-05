@@ -148,11 +148,20 @@ describe('recolorSnowTile', () => {
 		expect(new Set([noSnow, snow, cloud].map(String)).size).toBe(3);
 	});
 
-	it('draws patchy snow (low snow index) fainter than full cover', () => {
+	it('draws snow white, no snow green and cloud grey', () => {
+		const [snow, noSnow, cloud] = paletteOf(recolorSnowTile(gibsPng([SNOW_FULL, NO_SNOW, CLOUD])));
+		expect(snow.slice(0, 3)).toEqual([255, 255, 255]);
+		const [r, g, b] = noSnow;
+		expect(g).toBeGreaterThan(r);
+		expect(g).toBeGreaterThan(b);
+		// a neutral grey, clearly darker than the white snow
+		expect(Math.max(...cloud.slice(0, 3)) - Math.min(...cloud.slice(0, 3))).toBeLessThanOrEqual(12);
+		expect(cloud[0]).toBeLessThan(200);
+	});
+
+	it('draws patchy snow (low snow index) as white as full cover, so it is never read as cloud', () => {
 		const [low, full] = paletteOf(recolorSnowTile(gibsPng([SNOW_LOW, SNOW_FULL])));
-		expect(low.slice(0, 3)).toEqual(full.slice(0, 3));
-		expect(low[3]).toBeGreaterThan(0);
-		expect(low[3]).toBeLessThan(full[3]);
+		expect(low).toEqual(full);
 	});
 
 	it('leaves the pixels alone: same image data', () => {

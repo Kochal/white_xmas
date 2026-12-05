@@ -88,6 +88,10 @@ test('Snow now: the tab shows the newest complete day, its key and the NASA cred
 	await expect(key).toContainText('Snow');
 	await expect(key).toContainText('No snow');
 	await expect(key).toContainText('Cloud or no data');
+	// snow is white, with an edge so the swatch shows on the white card
+	const snowSwatch = key.locator('.swatch.snow');
+	await expect(snowSwatch).toHaveCSS('background-color', 'rgb(255, 255, 255)');
+	await expect(snowSwatch).not.toHaveCSS('border-top-color', 'rgb(255, 255, 255)');
 	await expect(page.getByTestId('snow-now-note')).toContainText('3 Dec');
 
 	// map tiles of that day come from GIBS (through the recolouring protocol)

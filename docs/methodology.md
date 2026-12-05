@@ -292,9 +292,8 @@ straight from NASA when the tab is opened.
   map shows the day before. The date is on the map ("Satellite, 3 Dec").
 - **What "snow" means here.** Snow reflects visible light but absorbs short-wave infrared; the
   Normalized Difference Snow Index (NDSI) compares the two. Where it is high enough, the ground
-  is counted as snow-covered. The map draws patchy snow (a low index, such as snow under trees or
-  a thin cover) fainter than full cover. It says nothing about depth: a dusting and a metre look
-  the same.
+  is counted as snow-covered: white on the map, patchy snow (snow under trees, a thin cover) as
+  well as full cover. It says nothing about depth: a dusting and a metre look the same.
 - **Clouds and darkness.** A satellite that looks at reflected sunlight can't see through cloud or
   in the dark. Those places are grey, not green: there may be snow under them. In December the
   far north gets no daylight, so it is grey all day.
