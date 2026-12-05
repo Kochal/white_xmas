@@ -159,24 +159,50 @@
 					: 'There is no data for this location in the current dataset.'}
 			</p>
 		{:else if lookup && history && head}
-			<section class="headline" aria-live="polite">
-				<p class="big" data-testid="headline">{formatPct(head.p)}</p>
-				{#if head.p !== null}
-					<p>
-						<strong>{frequencyLine(definition.label, head.p)}</strong>
-						<span class="muted">({head.nWhite} of {head.nValid} years, {headWin?.label})</span>
+			<section class="box headline">
+				<h3>Chance of a white Christmas</h3>
+				<!-- read out when the place or rule changes: the number and its line, not the menu -->
+				<div aria-live="polite">
+					<p class="big">
+						<span data-testid="headline">{formatPct(head.p)}</span>
+						{#if head.p !== null}<span class="big-unit">chance</span>{/if}
 					</p>
-				{:else}
-					<p>
-						Not enough years with data in {headWin?.label} ({head.nValid} of {headWin
-							? headWin.end - headWin.start + 1
-							: '?'}); a value needs at least 80% of the years.
+					{#if head.p !== null}
+						<p>
+							<strong>{frequencyLine(definition.label, head.p)}</strong>
+							<span class="muted">({head.nWhite} of {head.nValid} years, {headWin?.label})</span>
+						</p>
+					{:else}
+						<p>
+							Not enough years with data in {headWin?.label} ({head.nValid} of {headWin
+								? headWin.end - headWin.start + 1
+								: '?'}); a value needs at least 80% of the years.
+						</p>
+					{/if}
+				</div>
+				<label class="def">
+					<span class="visually-hidden">Definition</span>
+					<select value={definition.id} onchange={(e) => ondefinition(e.currentTarget.value)}>
+						{#each manifest.definitions as d (d.id)}
+							<option value={d.id}>{d.label}</option>
+						{/each}
+					</select>
+				</label>
+				<p class="muted small">
+					{plainDefinition(definition.id, definitionText(manifest, definition, threshold))}
+					<a href={resolve('/methodology')} data-testid="how-link">How we calculate this</a>
+				</p>
+
+				{#if history.glacier}
+					<p class="note">
+						This cell is in the glacier mask: snow lies here all year, so it says little about
+						Christmas weather.
 					</p>
 				{/if}
 			</section>
 
 			{#if fc}
-				<section class="forecast" data-testid="panel-forecast">
+				<section class="box forecast" data-testid="panel-forecast">
 					<h3>Christmas {fc.season} forecast</h3>
 					{#if fc.available_from[definition.id]}
 						<p data-testid="forecast-depth">
@@ -238,102 +264,68 @@
 				</section>
 			{/if}
 
-			<label class="def">
-				<span class="visually-hidden">Definition</span>
-				<select value={definition.id} onchange={(e) => ondefinition(e.currentTarget.value)}>
-					{#each manifest.definitions as d (d.id)}
-						<option value={d.id}>{d.label}</option>
-					{/each}
-				</select>
-			</label>
-			<p class="muted small">
-				{plainDefinition(definition.id, definitionText(manifest, definition, threshold))}
-				<a href={resolve('/methodology')} data-testid="how-link">How we calculate this</a>
-			</p>
-
-			{#if history.glacier}
-				<p class="note">
-					This cell is in the glacier mask: snow lies here all year, so it says little about
-					Christmas weather.
-				</p>
-			{/if}
-
-			<section>
+			<section class="box">
 				<h3>Every Christmas since {strip[0]?.year}</h3>
 				<YearStrip {strip} window={headWin} {depthLabel} />
 			</section>
 
-			{#if pThen && pNow && thenWin && nowWin}
-				<section>
-					<h3>Then vs now</h3>
-					<div class="thenNow">
-						<div>
-							<span class="muted">{thenWin.label}</span>
-							<strong>{formatPct(pThen.p)}</strong>
+			{#if (pThen && pNow && thenWin && nowWin) || decades.length || trend}
+				<section class="box">
+					<h3>How the chance of snow has changed over time</h3>
+					{#if pThen && pNow && thenWin && nowWin}
+						<div class="thenNow">
+							<div>
+								<span class="muted">{thenWin.label}</span>
+								<strong>{formatPct(pThen.p)}</strong>
+							</div>
+							<span class="arrow" aria-hidden="true">→</span>
+							<div>
+								<span class="muted">{nowWin.label}</span>
+								<strong>{formatPct(pNow.p)}</strong>
+							</div>
+							{#if pThen.p !== null && pNow.p !== null}
+								<div class="delta">{formatPp(pNow.p - pThen.p, 'points')}</div>
+							{/if}
 						</div>
-						<span class="arrow" aria-hidden="true">→</span>
-						<div>
-							<span class="muted">{nowWin.label}</span>
-							<strong>{formatPct(pNow.p)}</strong>
-						</div>
-						{#if pThen.p !== null && pNow.p !== null}
-							<div class="delta">{formatPp(pNow.p - pThen.p, 'points')}</div>
+					{/if}
+					{#if decades.length}
+						<h4>By decade</h4>
+						<DecadeBars {decades} />
+					{/if}
+					{#if trend}
+						<h4>Trend {full.label}</h4>
+						{#if fullRun}
+							<p>
+								<strong>No trend:</strong>
+								{fullRun === 'white' ? 'snow on the ground' : 'no snow'} in every year with data.
+							</p>
+						{:else if trend.pValue < 0.1}
+							<p>
+								<strong>{formatPp(trend.perDecade, 'points per decade')}</strong>
+								<span class="muted">
+									(likely between {formatPp(trend.low90, 'and')}
+									{formatPp(trend.high90, '').trim()})
+								</span>
+							</p>
+						{:else}
+							<p>
+								<strong>No clear trend.</strong> The change ({formatPp(
+									trend.perDecade,
+									'points per decade'
+								)}) could be chance.
+							</p>
 						{/if}
-					</div>
-				</section>
-			{/if}
-
-			{#if decades.length}
-				<section>
-					<h3>By decade</h3>
-					<DecadeBars {decades} />
-				</section>
-			{/if}
-
-			{#if trend}
-				<section>
-					<h3>Trend {full.label}</h3>
-					{#if fullRun}
-						<p>
-							<strong>No trend:</strong>
-							{fullRun === 'white' ? 'snow on the ground' : 'no snow'} in every year with data.
-						</p>
-					{:else if trend.pValue < 0.1}
-						<p>
-							<strong>{formatPp(trend.perDecade, 'points per decade')}</strong>
-							<span class="muted">
-								(likely between {formatPp(trend.low90, 'and')}
-								{formatPp(trend.high90, '').trim()})
-							</span>
-						</p>
-					{:else}
-						<p>
-							<strong>No clear trend.</strong> The change ({formatPp(
-								trend.perDecade,
-								'points per decade'
-							)}) could be chance.
+						<p class="muted small" class:hidden={!!fullRun}>
+							Snow at Christmas varies a lot from year to year, so read this as a direction, not a
+							forecast.
 						</p>
 					{/if}
-					<p class="muted small" class:hidden={!!fullRun}>
-						Snow at Christmas varies a lot from year to year, so read this as a direction, not a
-						forecast.
-					</p>
-				</section>
-			{/if}
-
-			{#if head.meanDepthWhite !== null}
-				<section>
-					<h3>Snow depth</h3>
-					<p>
-						In white years ({headWin?.label}), snow depth {depthLabel} averaged
-						<strong>{Math.round(head.meanDepthWhite)} cm</strong>.
-					</p>
 				</section>
 			{/if}
 
 			{#if showFuture && lookup.projection}
-				<section>
-					<h3>In a warmer world</h3>
+				<section class="box">
+					<h3>White Christmas in a warmer world</h3>
 					<FutureRanges
 						levels={manifest.projections.warming_levels}
 						values={lookup.projection}
@@ -358,12 +350,14 @@
 </aside>
 
 <style>
-	.forecast {
-		padding: 8px 10px;
+	/* each part of the panel in its own box, under a title */
+	.box {
+		margin: 0 0 12px;
+		padding: 10px 12px;
 		border-radius: 8px;
 		background: var(--accent-soft);
 	}
-	.forecast p {
+	.box p {
 		margin: 4px 0;
 	}
 	.panel {
@@ -422,10 +416,8 @@
 		padding: 12px 16px 16px;
 		overscroll-behavior: contain;
 	}
-	section {
-		margin: 0 0 18px;
-	}
-	h3 {
+	h3,
+	h4 {
 		margin: 0 0 6px;
 		font-size: 0.82rem;
 		text-transform: uppercase;
@@ -433,18 +425,25 @@
 		color: var(--muted);
 		font-weight: 650;
 	}
-	.headline {
-		margin-bottom: 8px;
-	}
-	.headline p {
-		margin: 0;
+	/* sub-headings inside a box */
+	h4 {
+		margin: 14px 0 6px;
+		font-size: 0.74rem;
 	}
 	.big {
+		display: flex;
+		align-items: baseline;
+		gap: 8px;
 		font-size: 2.6rem;
 		font-weight: 700;
 		line-height: 1.05;
 		letter-spacing: -0.02em;
 		font-variant-numeric: tabular-nums;
+	}
+	.big-unit {
+		font-size: 1.25rem;
+		font-weight: 600;
+		letter-spacing: 0;
 	}
 	.def select {
 		width: 100%;
@@ -453,7 +452,7 @@
 		font: inherit;
 		font-size: 0.9rem;
 		color: var(--text);
-		background: var(--surface-2);
+		background: var(--surface);
 		border: 1px solid var(--line);
 		border-radius: 6px;
 	}
@@ -464,7 +463,7 @@
 	.note {
 		padding: 8px 10px;
 		font-size: 0.85rem;
-		background: var(--accent-soft);
+		background: var(--surface);
 		border-radius: 6px;
 	}
 	.thenNow {
@@ -491,7 +490,7 @@
 		margin-left: auto;
 		padding: 2px 8px;
 		border-radius: 999px;
-		background: var(--surface-2);
+		background: var(--surface);
 		font-variant-numeric: tabular-nums;
 		font-size: 0.9rem;
 		align-self: center;

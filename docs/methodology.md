@@ -197,7 +197,8 @@ nearest land cell within two cells (about 20 km); places with no land cell that 
 
 The snowflakes are decoration, not data: read the colours and the place panel for numbers. Flakes
 fall where the map shows a chance of snow, and more of them where the chance is higher (none below
-5 %, over sea, where data is missing, or on glaciers). On the Change and Trend tabs, and on the
+5 %, over sea, where data is missing, or on glaciers). They fall only when the map is zoomed in to
+about one country; over a continent they would be too small to see. On the Change and Trend tabs, and on the
 Future tab's "Change vs today" view, the snow follows the chance itself: the later period of the
 change, the trend's period, or the projected chance at the same warming level. If the data has no
 such chance map, no snow falls. The animation can be switched off under the map layers, and it
@@ -292,9 +293,8 @@ straight from NASA when the tab is opened.
   map shows the day before. The date is on the map ("Satellite, 3 Dec").
 - **What "snow" means here.** Snow reflects visible light but absorbs short-wave infrared; the
   Normalized Difference Snow Index (NDSI) compares the two. Where it is high enough, the ground
-  is counted as snow-covered. The map draws patchy snow (a low index, such as snow under trees or
-  a thin cover) fainter than full cover. It says nothing about depth: a dusting and a metre look
-  the same.
+  is counted as snow-covered: white on the map, patchy snow (snow under trees, a thin cover) as
+  well as full cover. It says nothing about depth: a dusting and a metre look the same.
 - **Clouds and darkness.** A satellite that looks at reflected sunlight can't see through cloud or
   in the dark. Those places are grey, not green: there may be snow under them. In December the
   far north gets no daylight, so it is grey all day.

@@ -38,13 +38,23 @@ export function snowTileUrl(
 
 type Rgba = [number, number, number, number];
 
-/** Colours of the three classes; snow is drawn fainter where the snow index is low. Green and
- *  grey match the year strip's green years and no-data cells. */
+export type Scheme = 'light' | 'dark';
+
+/** Colours of the three classes on the light map: snow white, no snow green, cloud (no view of
+ *  the ground) grey. Patchy snow (a low snow index) is drawn as white as full cover: a faded
+ *  white would look like the grey of cloud. The green matches the year strip's green years. */
 export const SNOW_NOW_COLORS = {
-	snow: [39, 116, 214, 235] as Rgba,
+	snow: [255, 255, 255, 240] as Rgba,
 	// no snow and cloud stay apart for red-green colour-blind visitors too (simulated
-	// deuteranopia: ΔE 16 on the light map, 32 on the dark one)
-	noSnow: [93, 138, 91, 140] as Rgba,
+	// deuteranopia: ΔE 15; snow vs either ≥ 31). A lighter grey would look like water here.
+	noSnow: [93, 138, 91, 150] as Rgba,
+	cloud: [128, 133, 140, 200] as Rgba
+};
+
+/** On the dark map cloud is a lighter grey: the dark map's place names are dark grey and would
+ *  vanish on the mid grey. Simulated deuteranopia, no snow vs cloud: ΔE 31; snow vs cloud 35. */
+export const SNOW_NOW_COLORS_DARK = {
+	...SNOW_NOW_COLORS,
 	cloud: [185, 190, 198, 191] as Rgba
 };
 
@@ -53,26 +63,15 @@ export const SNOW_NOW_COLORS = {
 const NO_SNOW = '0,255,0';
 const WATER = new Set(['0,0,255', '35,35,117']); // inland water, ocean
 
-/** The snow index (1–100) of an opaque GIBS colour: 240,g,b in bands of 20 for 1–80. */
-function snowIndex(r: number, g: number, b: number): number {
-	if (r === 240 && b >= 128 && b <= 147 && [240, 210, 180, 150].includes(g))
-		return ((240 - g) / 30) * 20 + (b - 127);
-	return 90; // 81–100: shades of red
-}
-
-/** The colour of one GIBS palette entry. */
-function classColor(r: number, g: number, b: number, a: number): Rgba {
+/** The colour of one GIBS palette entry: opaque entries are snow (any snow index). */
+function classColor(r: number, g: number, b: number, a: number, scheme: Scheme): Rgba {
+	const colors = scheme === 'dark' ? SNOW_NOW_COLORS_DARK : SNOW_NOW_COLORS;
+	if (a > 0) return colors.snow;
 	const key = `${r},${g},${b}`;
-	if (a > 0) {
-		// snow: 25% opacity at the lowest index, rising to full at 50 and above
-		const [sr, sg, sb, sa] = SNOW_NOW_COLORS.snow;
-		const k = Math.min(1, 0.25 + (0.75 * (snowIndex(r, g, b) - 1)) / 49);
-		return [sr, sg, sb, Math.round(sa * k)];
-	}
-	if (key === NO_SNOW) return SNOW_NOW_COLORS.noSnow;
+	if (key === NO_SNOW) return colors.noSnow;
 	if (WATER.has(key)) return [0, 0, 0, 0];
 	// cloud, night, no decision, missing, fill: no view of the ground
-	return SNOW_NOW_COLORS.cloud;
+	return colors.cloud;
 }
 
 const CRC_TABLE = (() => {
@@ -98,7 +97,7 @@ const PNG_SIGNATURE = [137, 80, 78, 71, 13, 10, 26, 10];
  * The pixels (IDAT) are not touched, so this costs a few microseconds per tile, no decoding.
  * Anything that isn't a paletted PNG with both chunks comes back unchanged.
  */
-export function recolorSnowTile(png: Uint8Array): Uint8Array {
+export function recolorSnowTile(png: Uint8Array, scheme: Scheme = 'light'): Uint8Array {
 	if (png.length < 8 || PNG_SIGNATURE.some((x, i) => png[i] !== x)) return png;
 	const out = png.slice();
 	const v = new DataView(out.buffer, out.byteOffset, out.byteLength);
@@ -119,7 +118,7 @@ export function recolorSnowTile(png: Uint8Array): Uint8Array {
 	for (let i = 0; i < count; i++) {
 		const o = plte + 8 + 3 * i;
 		const a = i < trnsLen ? out[trns + 8 + i] : 255;
-		const c = classColor(out[o], out[o + 1], out[o + 2], a);
+		const c = classColor(out[o], out[o + 1], out[o + 2], a, scheme);
 		out[o] = c[0];
 		out[o + 1] = c[1];
 		out[o + 2] = c[2];
@@ -167,17 +166,20 @@ export function pickSnowDayAgain(last: SnowPick | null, now: Date): boolean {
 	return !last || last.day === null || newestCompleteDay(now) !== last.newest;
 }
 
-/** The custom protocol of the snow tiles: `gibs-snow://<day>/<z>/<y>/<x>`. */
+/** The custom protocol of the snow tiles: `gibs-snow://<light|dark>/<day>/<z>/<y>/<x>`. */
 export const SNOW_PROTOCOL = 'gibs-snow';
 
 export const SNOW_ATTRIBUTION =
 	'Snow cover: <a href="https://nasa-gibs.github.io/gibs-api-docs/" target="_blank" rel="noopener">NASA GIBS</a> (VIIRS, NOAA-20)';
 
 /** The raster source of the snow cover of a day. */
-export function snowSource(day: string): import('maplibre-gl').RasterSourceSpecification {
+export function snowSource(
+	day: string,
+	scheme: Scheme = 'light'
+): import('maplibre-gl').RasterSourceSpecification {
 	return {
 		type: 'raster',
-		tiles: [`${SNOW_PROTOCOL}://${day}/{z}/{y}/{x}`],
+		tiles: [`${SNOW_PROTOCOL}://${scheme}/${day}/{z}/{y}/{x}`],
 		tileSize: 256,
 		maxzoom: SNOW_MAX_ZOOM,
 		attribution: SNOW_ATTRIBUTION
@@ -189,10 +191,13 @@ export async function loadSnowTile(
 	params: { url: string },
 	abort: AbortController
 ): Promise<{ data: ArrayBuffer }> {
-	const [day, z, y, x] = params.url.slice(SNOW_PROTOCOL.length + 3).split('/');
+	const [scheme, day, z, y, x] = params.url.slice(SNOW_PROTOCOL.length + 3).split('/');
 	const r = await fetch(snowTileUrl(day, z, y, x), { signal: abort.signal });
 	// GIBS answers 404 outside the day's data; the map shows nothing there
 	if (!r.ok) throw new Error(`${r.status} ${snowTileUrl(day, z, y, x)}`);
-	const png = recolorSnowTile(new Uint8Array(await r.arrayBuffer()));
+	const png = recolorSnowTile(
+		new Uint8Array(await r.arrayBuffer()),
+		scheme === 'dark' ? 'dark' : 'light'
+	);
 	return { data: png.buffer.slice(png.byteOffset, png.byteOffset + png.byteLength) as ArrayBuffer };
 }

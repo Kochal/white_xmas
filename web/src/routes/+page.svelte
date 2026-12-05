@@ -11,7 +11,7 @@
 	import PlaceSearch from '#lib/components/PlaceSearch.svelte';
 	import Legend from '#lib/map/Legend.svelte';
 	import MapView from '#lib/map/MapView.svelte';
-	import { SNOW_STORAGE_KEY, snowLayer } from '#lib/map/snow.ts';
+	import { SNOW_STORAGE_KEY, snowAtZoom, snowLayer } from '#lib/map/snow.ts';
 	import {
 		newestCompleteDay,
 		pickSnowDay,
@@ -513,7 +513,7 @@
 
 			{#if manifest}
 				<div id="layer-controls" class="layer-controls">
-					<fieldset class="kinds">
+					<fieldset class="kinds layer-tabs">
 						<legend class="visually-hidden">Map layer</legend>
 						{#each kinds as k (k)}
 							<label class:checked={tabOf(selection.kind) === k}>
@@ -648,6 +648,8 @@
 							<p class="level-note" data-testid="snow-note">
 								Off: your device asks for less motion.
 							</p>
+						{:else if snow && !snowAtZoom(view.zoom)}
+							<p class="level-note" data-testid="snow-zoom-note">Zoom in to see it snow.</p>
 						{/if}
 					{/if}
 				</div>
@@ -798,7 +800,6 @@
 	}
 	.kinds {
 		display: flex;
-		/* six tabs: on the narrowest phones the last one moves to a second row */
 		flex-wrap: wrap;
 		margin: 0;
 		padding: 2px;
@@ -836,6 +837,41 @@
 	}
 	.modes {
 		margin-top: 6px;
+	}
+	/* the six layers: each its own button, three to a row, the chosen one filled */
+	.layer-tabs {
+		display: grid;
+		grid-template-columns: repeat(3, minmax(0, 1fr));
+		gap: 6px;
+		padding: 0;
+		background: none;
+	}
+	.layer-tabs label {
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		min-height: 34px;
+		padding: 4px;
+		font-size: 0.84rem;
+		color: var(--text);
+		background: var(--surface);
+		border: 1px solid var(--line);
+		border-radius: 8px;
+		box-shadow: 0 1px 1px rgb(0 0 0 / 0.06);
+	}
+	.layer-tabs label:hover {
+		border-color: var(--accent);
+		background: var(--accent-soft);
+	}
+	.layer-tabs label.checked {
+		color: var(--surface);
+		background: var(--accent);
+		border-color: var(--accent);
+		font-weight: 600;
+		box-shadow: none;
+	}
+	.layer-tabs label:has(input:focus-visible) {
+		outline-offset: 2px;
 	}
 	.forecast-note {
 		color: var(--text);
@@ -949,6 +985,9 @@
 		}
 		.controls.open .layer-controls {
 			display: block;
+		}
+		.layer-tabs label {
+			min-height: 44px;
 		}
 		.overlay-legend {
 			left: 8px;

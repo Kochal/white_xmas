@@ -62,7 +62,7 @@
 		position: relative;
 		height: 10px;
 		margin: 0 7px;
-		background: var(--surface-2);
+		background: var(--surface);
 		border-radius: 5px;
 	}
 	.band {

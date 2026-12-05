@@ -2,10 +2,12 @@ import { deflateSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 import {
 	SNOW_NOW_COLORS,
+	SNOW_NOW_COLORS_DARK,
 	newestCompleteDay,
 	pickSnowDay,
 	pickSnowDayAgain,
 	recolorSnowTile,
+	snowSource,
 	snowTileUrl
 } from './satellite';
 
@@ -148,11 +150,32 @@ describe('recolorSnowTile', () => {
 		expect(new Set([noSnow, snow, cloud].map(String)).size).toBe(3);
 	});
 
-	it('draws patchy snow (low snow index) fainter than full cover', () => {
+	it('draws snow white, no snow green and cloud grey', () => {
+		const [snow, noSnow, cloud] = paletteOf(recolorSnowTile(gibsPng([SNOW_FULL, NO_SNOW, CLOUD])));
+		expect(snow.slice(0, 3)).toEqual([255, 255, 255]);
+		const [r, g, b] = noSnow;
+		expect(g).toBeGreaterThan(r);
+		expect(g).toBeGreaterThan(b);
+		// a neutral grey, clearly darker than the white snow
+		expect(Math.max(...cloud.slice(0, 3)) - Math.min(...cloud.slice(0, 3))).toBeLessThanOrEqual(12);
+		expect(cloud[0]).toBeLessThan(200);
+	});
+
+	it('draws patchy snow (low snow index) as white as full cover, so it is never read as cloud', () => {
 		const [low, full] = paletteOf(recolorSnowTile(gibsPng([SNOW_LOW, SNOW_FULL])));
-		expect(low.slice(0, 3)).toEqual(full.slice(0, 3));
-		expect(low[3]).toBeGreaterThan(0);
-		expect(low[3]).toBeLessThan(full[3]);
+		expect(low).toEqual(full);
+	});
+
+	it('uses a lighter cloud grey on the dark map, so dark place names stay readable on it', () => {
+		const [snow, noSnow, cloud] = paletteOf(
+			recolorSnowTile(gibsPng([SNOW_FULL, NO_SNOW, CLOUD]), 'dark')
+		);
+		expect(snow).toEqual(SNOW_NOW_COLORS.snow);
+		expect(noSnow).toEqual(SNOW_NOW_COLORS.noSnow);
+		expect(cloud).toEqual(SNOW_NOW_COLORS_DARK.cloud);
+		expect(cloud[0]).toBeGreaterThan(SNOW_NOW_COLORS.cloud[0] + 30);
+		// still clearly darker than the white snow
+		expect(cloud[0]).toBeLessThan(200);
 	});
 
 	it('leaves the pixels alone: same image data', () => {
@@ -202,5 +225,14 @@ describe('snowTileUrl', () => {
 		expect(snowTileUrl('2026-12-03', 3, 2, 4)).toBe(
 			'https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/VIIRS_NOAA20_NDSI_Snow_Cover/default/2026-12-03/GoogleMapsCompatible_Level8/3/2/4.png'
 		);
+	});
+});
+
+describe('snowSource', () => {
+	it('asks for tiles coloured for the theme, so a theme switch loads them again', () => {
+		const light = snowSource('2026-12-03', 'light').tiles![0];
+		const dark = snowSource('2026-12-03', 'dark').tiles![0];
+		expect(light).toBe('gibs-snow://light/2026-12-03/{z}/{y}/{x}');
+		expect(dark).toBe('gibs-snow://dark/2026-12-03/{z}/{y}/{x}');
 	});
 });

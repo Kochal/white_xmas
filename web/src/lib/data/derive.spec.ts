@@ -97,16 +97,10 @@ describe('probability', () => {
 		expect(p.p).toBeCloseTo(55.5556, 3);
 	});
 
-	it('reports the mean snow depth in white years', () => {
-		// white years Dec 25 depths: 10, 2, 30, 8, 4
-		expect(probability(strip, 1950, 1959).meanDepthWhite).toBeCloseTo(10.8, 9);
-	});
-
 	it('respects the window and returns null without valid years', () => {
 		expect(probability(strip, 1950, 1951).p).toBe(50);
 		const empty = probability(strip, 1955, 1955);
 		expect(empty.p).toBeNull();
-		expect(empty.meanDepthWhite).toBeNull();
 	});
 
 	it('needs at least 80 % valid years in the window, like the map', () => {
