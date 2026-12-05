@@ -97,9 +97,32 @@ describe('availableKinds', () => {
 			'probability',
 			'change',
 			'trend',
-			'projection'
+			'projection',
+			'snow_now'
 		]);
-		expect(availableKinds(manifest(false))).toEqual(['probability', 'change', 'trend']);
+		expect(availableKinds(manifest(false))).toEqual(['probability', 'change', 'trend', 'snow_now']);
+	});
+});
+
+describe('Snow now (satellite snow cover)', () => {
+	it('is always offered, last, whatever the data has', () => {
+		expect(availableKinds(manifest(true)).at(-1)).toBe('snow_now');
+		expect(availableKinds(manifest(false), 'all_three_days')).toContain('snow_now');
+	});
+
+	it('is kept as the selection, with no period and no data layer', () => {
+		const m = manifest();
+		const sel = normalizeSelection(m, { kind: 'snow_now', period: '1996_2025' });
+		expect(sel.kind).toBe('snow_now');
+		expect(sel.period).toBe('');
+		expect(sel.definition).toBe('christmas_day');
+		expect(periodOptions(m, 'snow_now', 'christmas_day')).toEqual([]);
+		expect(resolveLayer(m, sel)).toBeNull();
+	});
+
+	it('keeps the definition, so the place panel still follows it', () => {
+		const sel = normalizeSelection(manifest(), { kind: 'snow_now', definition: 'all_three_days' });
+		expect(sel).toMatchObject({ kind: 'snow_now', definition: 'all_three_days' });
 	});
 });
 
@@ -271,7 +294,12 @@ describe('thresholds (contract v1.5)', () => {
 
 	it('has no Future for the raw threshold (projections are calibrated only)', () => {
 		const m = v15();
-		expect(availableKinds(m, 'christmas_day', 'raw')).toEqual(['probability', 'change', 'trend']);
+		expect(availableKinds(m, 'christmas_day', 'raw')).toEqual([
+			'probability',
+			'change',
+			'trend',
+			'snow_now'
+		]);
 		expect(availableKinds(m, 'christmas_day', 'calibrated')).toContain('projection');
 		const sel = normalizeSelection(m, { threshold: 'raw', kind: 'projection', period: '2' });
 		expect(sel.kind).toBe('probability');

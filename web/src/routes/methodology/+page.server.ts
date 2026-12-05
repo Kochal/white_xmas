@@ -13,6 +13,15 @@ function methodologyPath(): string {
 	return path.resolve(process.cwd(), '..', 'docs', 'methodology.md');
 }
 
+/** "Snow now" → "snow-now"; "Limitations: read this…" → "limitations-read-this…". */
+function slug(text: string): string {
+	return text
+		.toLowerCase()
+		.replace(/&[a-z]+;|&#\d+;/g, '')
+		.replace(/[^a-z0-9]+/g, '-')
+		.replace(/^-|-$/g, '');
+}
+
 export const load: PageServerLoad = () => {
 	const file = methodologyPath();
 	if (!existsSync(file)) return { html: null as string | null };
@@ -23,6 +32,8 @@ export const load: PageServerLoad = () => {
 	const html = (marked.parse(body, { async: false, gfm: true }) as string)
 		// wide tables scroll inside their own box instead of widening the page on phones
 		.replace(/<table>/g, '<div class="table-wrap"><table>')
-		.replace(/<\/table>/g, '</table></div>');
+		.replace(/<\/table>/g, '</table></div>')
+		// section headings get ids, so the map can link to one (/methodology#snow-now)
+		.replace(/<h2>([^<]+)<\/h2>/g, (_, t: string) => `<h2 id="${slug(t)}">${t}</h2>`);
 	return { html, title };
 };

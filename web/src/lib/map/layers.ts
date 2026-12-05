@@ -13,8 +13,9 @@ import {
 	type Window
 } from '#lib/data/manifest.ts';
 
-/** A map view: a layer kind, or the forecast's normal view. */
-export type TabKind = LayerKind | 'forecast_normal';
+/** A map view: a layer kind, the forecast's normal view, or the satellite snow cover
+ * ("Snow now", not from the data bundle: see satellite.ts). */
+export type TabKind = LayerKind | 'forecast_normal' | 'snow_now';
 
 export interface Selection {
 	definition: string;
@@ -37,7 +38,8 @@ export const KIND_LABELS: Record<TabKind, string> = {
 	projection: 'Future',
 	projection_change: 'Future',
 	forecast: 'Forecast',
-	forecast_normal: 'Forecast'
+	forecast_normal: 'Forecast',
+	snow_now: 'Snow now'
 };
 
 /** The two views under the Future tab (contract v1.2). */
@@ -47,7 +49,14 @@ export const FUTURE_MODE_LABELS = {
 } as const;
 export type FutureMode = keyof typeof FUTURE_MODE_LABELS;
 
-const KIND_ORDER: TabKind[] = ['probability', 'change', 'trend', 'projection', 'forecast'];
+const KIND_ORDER: TabKind[] = [
+	'probability',
+	'change',
+	'trend',
+	'projection',
+	'forecast',
+	'snow_now'
+];
 
 export const isFuture = (k: TabKind): k is FutureMode =>
 	k === 'projection' || k === 'projection_change';
@@ -135,7 +144,7 @@ export function thresholdHasLayers(
 /**
  * The tabs the controls offer. `projection` stands for the Future tab, which also covers
  * `projection_change` layers. With a definition, Future is offered only when that definition
- * has projection layers (contract v1: Snow on Christmas Day only).
+ * has projection layers (contract v1: Snow on Christmas Day only). Snow now is always offered.
  */
 export function availableKinds(m: Manifest, definition?: string, threshold?: string): TabKind[] {
 	return KIND_ORDER.filter((k) =>
@@ -143,7 +152,9 @@ export function availableKinds(m: Manifest, definition?: string, threshold?: str
 			? futureModes(m, definition, threshold).length > 0
 			: k === 'forecast'
 				? !!m.forecast
-				: m.layers.some((l) => l.kind === k && matches(l, undefined, threshold))
+				: k === 'snow_now'
+					? true
+					: m.layers.some((l) => l.kind === k && matches(l, undefined, threshold))
 	);
 }
 
@@ -180,6 +191,7 @@ export function periodOptions(
 	definition: string,
 	threshold: string = defaultThreshold(m).id
 ): Option[] {
+	if (kind === 'snow_now') return [];
 	if (isForecast(kind)) {
 		const f = m.forecast;
 		if (!f) return [];
@@ -278,6 +290,7 @@ export function normalizeSelection(m: Manifest, partial: Partial<Selection>): Se
 }
 
 export function resolveLayer(m: Manifest, sel: Selection): Layer | null {
+	if (sel.kind === 'snow_now') return null;
 	if (sel.kind === 'forecast_normal')
 		return normalLayer(m, sel.period, sel.definition, sel.threshold);
 	if (sel.kind === 'forecast')

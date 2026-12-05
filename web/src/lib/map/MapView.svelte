@@ -3,10 +3,13 @@
 	import type { Layer } from '#lib/data/manifest.ts';
 	import type { MapView as View } from '#lib/url-state.ts';
 	import { climateLayerBefore, slimBasemap, withClimateLayer } from './basemap.ts';
+	import { SNOW_PROTOCOL, loadSnowTile, snowSource } from './satellite.ts';
 
 	interface Props {
 		dataBase: string;
 		layer: Layer | null;
+		/** Snow now: the day of satellite snow cover to show in place of the data layer. */
+		snowDay?: string | null;
 		view: View;
 		selected: { lon: number; lat: number } | null;
 		attribution: string;
@@ -16,8 +19,17 @@
 		onready?: () => void;
 	}
 
-	let { dataBase, layer, view, selected, attribution, onselect, onviewchange, onready }: Props =
-		$props();
+	let {
+		dataBase,
+		layer,
+		snowDay = null,
+		view,
+		selected,
+		attribution,
+		onselect,
+		onviewchange,
+		onready
+	}: Props = $props();
 
 	const STYLE_LIGHT = 'https://tiles.openfreemap.org/styles/positron';
 	const STYLE_DARK = 'https://tiles.openfreemap.org/styles/dark';
@@ -48,24 +60,34 @@
 		return new URL(`${dataBase}/${path}`, window.location.href).href;
 	}
 
-	/** Adds (or swaps) the climate layer; a no-op when it already shows this layer. */
-	function applyLayer(m: import('maplibre-gl').Map, l: Layer | null) {
-		const url = l ? `pmtiles://${absolute(l.url)}` : null;
-		const current = m.getSource(SOURCE) as { url?: string } | undefined;
-		if (current && url && current.url === url && m.getLayer(SOURCE)) return;
+	/**
+	 * Adds (or swaps) the data layer: the climate layer, or the satellite snow cover of
+	 * `snow` (Snow now). A no-op when it already shows that.
+	 */
+	function applyLayer(m: import('maplibre-gl').Map, l: Layer | null, snow: string | null) {
+		const spec: import('maplibre-gl').RasterSourceSpecification | null = snow
+			? snowSource(snow)
+			: l
+				? { type: 'raster', url: `pmtiles://${absolute(l.url)}`, tileSize: 256 }
+				: null;
+		const key = (s?: { url?: string; tiles?: string[] }) => s?.url ?? s?.tiles?.[0];
+		const current = m.getSource(SOURCE) as { url?: string; tiles?: string[] } | undefined;
+		if (current && spec && key(current) === key(spec) && m.getLayer(SOURCE)) return;
 		if (m.getLayer(SOURCE)) m.removeLayer(SOURCE);
 		if (m.getSource(SOURCE)) m.removeSource(SOURCE);
-		if (!l || !url) return;
-		m.addSource(SOURCE, { type: 'raster', url, tileSize: 256 });
+		if (!spec) return;
+		m.addSource(SOURCE, spec);
 		m.addLayer(
 			{
 				id: SOURCE,
 				type: 'raster',
 				source: SOURCE,
 				paint: {
-					'raster-opacity': 0.82,
+					// the snow tiles carry their own transparency (satellite.ts)
+					'raster-opacity': snow ? 1 : 0.82,
 					'raster-resampling': 'nearest',
-					'raster-fade-duration': 150
+					// no fade for visitors who ask for less motion
+					'raster-fade-duration': matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 150
 				}
 			},
 			climateLayerBefore(m.getStyle().layers)
@@ -106,6 +128,7 @@
 				ml.setWorkerUrl(worker.default);
 				const protocol = new Protocol();
 				ml.addProtocol('pmtiles', protocol.tile);
+				ml.addProtocol(SNOW_PROTOCOL, loadSnowTile);
 				// Start with a plain background and the climate layer; the (slimmed) basemap
 				// follows once the map has loaded, so the data shows first and the first
 				// render stays cheap on phones.
@@ -132,7 +155,7 @@
 						basemapDown = false;
 						clearTimeout(styleTimer);
 					}
-					applyLayer(m, layer);
+					applyLayer(m, layer, snowDay);
 				});
 				const loadBasemap = () => {
 					basemapLoaded = false;
@@ -197,7 +220,8 @@
 	// switch the climate layer when the selection changes
 	$effect(() => {
 		const l = layer;
-		if (map && styleReady) applyLayer(map, l);
+		const s = snowDay;
+		if (map && styleReady) applyLayer(map, l, s);
 	});
 
 	// keep the marker on the selected cell

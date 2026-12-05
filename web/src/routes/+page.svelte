@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { onMount, tick } from 'svelte';
+	import { onMount, tick, untrack } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { DATA_BASE } from '#lib/config.ts';
 	import type { Layer, Manifest } from '#lib/data/manifest.ts';
@@ -11,6 +11,12 @@
 	import PlaceSearch from '#lib/components/PlaceSearch.svelte';
 	import Legend from '#lib/map/Legend.svelte';
 	import MapView from '#lib/map/MapView.svelte';
+	import {
+		newestCompleteDay,
+		pickSnowDay,
+		pickSnowDayAgain,
+		type SnowPick
+	} from '#lib/map/satellite.ts';
 	import {
 		NOT_LOCATED,
 		canLocate,
@@ -68,6 +74,32 @@
 	let mapView = $state<ReturnType<typeof MapView> | null>(null);
 
 	const layer = $derived<Layer | null>(manifest ? resolveLayer(manifest, selection) : null);
+	const snowNow = $derived(selection.kind === 'snow_now');
+	/** Snow now: the day shown; undefined until asked (only once the tab is picked, so GIBS
+	 *  gets no request otherwise), null when GIBS has neither day. */
+	let snowDay = $state<string | null | undefined>(undefined);
+	let snowPick: SnowPick | null = null;
+	let snowPicking = false;
+	// picks the day when the tab is opened, and again on a later opening after a failure or
+	// once 06:00 UTC has made a newer day complete (the day shown stays until the new one is in)
+	$effect(() => {
+		if (snowNow) untrack(pickSnow);
+	});
+	function pickSnow() {
+		if (snowPicking) return;
+		const now = new Date();
+		if (!pickSnowDayAgain(snowPick, now)) return;
+		snowPicking = true;
+		if (snowDay === null) snowDay = undefined; // "Loading…" instead of "not available"
+		const newest = newestCompleteDay(now);
+		pickSnowDay(now, (url) => fetch(url))
+			.then((d) => {
+				snowPick = { newest, day: d };
+				// a failed retry keeps a day that is still shown
+				if (d !== null || snowDay === undefined) snowDay = d;
+			})
+			.finally(() => (snowPicking = false));
+	}
 	const kinds = $derived<TabKind[]>(
 		manifest ? availableKinds(manifest, selection.definition, selection.threshold) : []
 	);
@@ -119,6 +151,7 @@
 	);
 	const definition = $derived(manifest?.definitions.find((d) => d.id === selection.definition));
 	const legendTitle = $derived.by(() => {
+		if (snowNow) return 'Snow now';
 		if (selection.kind === 'forecast' && forecast && !layer)
 			return `Christmas ${forecast.season} forecast`;
 		if (!layer || !definition) return definition?.label ?? '';
@@ -143,6 +176,7 @@
 			: (forecast?.snowfall?.amount_mm_we ?? manifest?.snowfall?.amount_mm_we)
 	);
 	const legendSubtitle = $derived.by(() => {
+		if (snowNow) return snowDay ? `Satellite, ${dayLabel(snowDay)} · NASA` : '';
 		if (!definition) return '';
 		if (isForecast(selection.kind) && selection.period === 'snowfall')
 			return `Dec 24–26 · ${snowfallAmount(snowfallMm)}`;
@@ -167,6 +201,20 @@
 	let locateError = $state<string | null>(null);
 	let locatable = $state(false);
 	let mapReady = $state(false);
+	let stage: HTMLDivElement;
+
+	// On phones the legend sits above the map's attribution (NASA, ERA5-Land, OpenFreeMap), which
+	// spans the width there: its height is kept in --attrib-h, as it folds and unfolds.
+	$effect(() => {
+		if (!mapReady) return;
+		const attrib = stage.querySelector<HTMLElement>('.maplibregl-ctrl-attrib');
+		if (!attrib) return;
+		const ro = new ResizeObserver(() =>
+			stage.style.setProperty('--attrib-h', `${attrib.offsetHeight}px`)
+		);
+		ro.observe(attrib);
+		return () => ro.disconnect();
+	});
 	/** Bumped by every selection, so a slow geolocation answer can't replace a newer choice. */
 	let selectionSeq = 0;
 
@@ -356,12 +404,13 @@
 	<link rel="preconnect" href="https://tiles.openfreemap.org" crossorigin="anonymous" />
 </svelte:head>
 
-<div class="stage" class:with-panel={!!at}>
+<div class="stage" class:with-panel={!!at} bind:this={stage}>
 	{#if manifest}
 		<MapView
 			bind:this={mapView}
 			dataBase={DATA_BASE}
 			{layer}
+			snowDay={snowNow ? (snowDay ?? null) : null}
 			{view}
 			selected={at}
 			attribution={forecast ? `${ERA5_ATTRIBUTION} · ${ECMWF_ATTRIBUTION}` : ERA5_ATTRIBUTION}
@@ -497,40 +546,50 @@
 							{/each}
 						</fieldset>
 					{/if}
-					<div class="selects">
-						<label>
-							<span>Definition</span>
-							<select
-								value={selection.definition}
-								disabled={isForecast(selection.kind) && selection.period === 'snowfall'}
-								onchange={(e) => setSelection({ definition: e.currentTarget.value })}
-							>
-								{#each manifest.definitions as d (d.id)}
-									<option value={d.id}>{d.label}</option>
-								{/each}
-							</select>
-						</label>
-						<label>
-							<span>
-								{isFuture(selection.kind)
-									? 'Warming'
-									: isForecast(selection.kind)
-										? 'Show'
-										: 'Period'}
-							</span>
-							<select
-								value={selection.period}
-								disabled={periods.length === 0}
-								onchange={(e) => setSelection({ period: e.currentTarget.value })}
-							>
-								{#each periods as p (p.value)}
-									<option value={p.value}>{p.label}</option>
-								{:else}
-									<option value="">No map layer</option>
-								{/each}
-							</select>
-						</label>
-					</div>
+					{#if snowNow}
+						<p class="level-note" data-testid="snow-now-note">
+							{snowDay
+								? `What satellites saw on ${dayLabel(snowDay)}. Grey: clouds or darkness hid the ground.`
+								: snowDay === null
+									? 'The satellite map is not available right now.'
+									: 'Loading the satellite map…'}
+						</p>
+					{:else}
+						<div class="selects">
+							<label>
+								<span>Definition</span>
+								<select
+									value={selection.definition}
+									disabled={isForecast(selection.kind) && selection.period === 'snowfall'}
+									onchange={(e) => setSelection({ definition: e.currentTarget.value })}
+								>
+									{#each manifest.definitions as d (d.id)}
+										<option value={d.id}>{d.label}</option>
+									{/each}
+								</select>
+							</label>
+							<label>
+								<span>
+									{isFuture(selection.kind)
+										? 'Warming'
+										: isForecast(selection.kind)
+											? 'Show'
+											: 'Period'}
+								</span>
+								<select
+									value={selection.period}
+									disabled={periods.length === 0}
+									onchange={(e) => setSelection({ period: e.currentTarget.value })}
+								>
+									{#each periods as p (p.value)}
+										<option value={p.value}>{p.label}</option>
+									{:else}
+										<option value="">No map layer</option>
+									{/each}
+								</select>
+							</label>
+						</div>
+					{/if}
 					{#if fcPending}
 						<p class="level-note forecast-note" data-testid="forecast-pending">{fcPending}</p>
 					{:else if fcNote}
@@ -563,6 +622,8 @@
 				snowfall={selection.period === 'snowfall'}
 				{snowfallMm}
 				pending={!!fcPending}
+				{snowNow}
+				{snowDay}
 			/>
 		</div>
 	{/if}
@@ -688,6 +749,8 @@
 	}
 	.kinds {
 		display: flex;
+		/* six tabs: on the narrowest phones the last one moves to a second row */
+		flex-wrap: wrap;
 		margin: 0;
 		padding: 2px;
 		border: 0;
@@ -695,11 +758,13 @@
 		border-radius: 8px;
 	}
 	.kinds label {
-		flex: 1;
+		flex: 1 1 auto;
 		position: relative;
-		padding: 6px 4px;
+		min-width: 0;
+		padding: 6px 2px;
+		white-space: nowrap;
 		text-align: center;
-		font-size: 0.86rem;
+		font-size: 0.82rem;
 		border-radius: 6px;
 		cursor: pointer;
 		color: var(--muted);
@@ -822,7 +887,8 @@
 		}
 		.overlay-legend {
 			left: 8px;
-			bottom: 8px;
+			/* above the attribution (10 px from the bottom), so its credits stay readable */
+			bottom: calc(var(--attrib-h, 0px) + 16px);
 		}
 		/* the expanded place sheet takes the whole stage; the search card would cover it */
 		.overlay-top.hidden-mobile,

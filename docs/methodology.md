@@ -266,6 +266,31 @@ days ahead. It is refreshed with every new run, twice a day.
   hatched grey on the snow-depth maps, like glaciers in the history maps, and the place panel says
   the model has a glacier there instead of giving a count. Snow falling is still shown there.
 
+## Snow now
+
+The **Snow now** tab shows where satellites saw snow on the ground on one recent day. It is not
+from ERA5-Land and not part of the data downloads: the map loads NASA's ready-made daily images
+straight from NASA when the tab is opened.
+
+- **Source.** The daily snow cover of the VIIRS instrument on the NOAA-20 satellite, as served by
+  NASA's Global Imagery Browse Services (GIBS, layer `VIIRS_NOAA20_NDSI_Snow_Cover`). VIIRS sees
+  the ground at about 375–500 m; the map tiles go down to about 600 m, so zoomed far in the
+  squares are the tiles' pixels, not more detail.
+- **Which day.** One UTC day, the newest that is complete: yesterday from 06:00 UTC, the day before
+  until then (the last passes of a day reach NASA a few hours later). If that day is missing, the
+  map shows the day before. The date is on the map ("Satellite, 3 Dec").
+- **What "snow" means here.** Snow reflects visible light but absorbs short-wave infrared; the
+  Normalized Difference Snow Index (NDSI) compares the two. Where it is high enough, the ground
+  is counted as snow-covered. The map draws patchy snow (a low index, such as snow under trees or
+  a thin cover) fainter than full cover. It says nothing about depth: a dusting and a metre look
+  the same.
+- **Clouds and darkness.** A satellite that looks at reflected sunlight can't see through cloud or
+  in the dark. Those places are grey, not green: there may be snow under them. In December the
+  far north gets no daylight, so it is grey all day.
+- **Limits.** Cloud edges, shadows and bright sand or salt flats can be mistaken for snow, and snow
+  under dense forest can be missed. The place panel does not use this map: it keeps showing the
+  ERA5-Land history.
+
 ## Limitations: read this before quoting a number
 
 - **A 9 km cell is not your garden.** The value describes the average over the whole cell. Your
@@ -319,6 +344,9 @@ days ahead. It is refreshed with every new run, twice a day.
 - ERA5-Land hourly snowfall: Muñoz Sabater (2019), as above (DOI: 10.24381/cds.e2161bac).
 - Forecast: ECMWF open data, IFS ensemble (ENS), CC BY 4.0. Source: www.ecmwf.int.
 - Places: GeoNames (CC BY 4.0). Borders: Natural Earth (public domain).
+- Snow now: we acknowledge the use of imagery provided by services from NASA's Global Imagery
+  Browse Services (GIBS), part of NASA's Earth Science Data and Information System (ESDIS). VIIRS
+  NOAA-20 NDSI snow cover. NASA does not endorse this site.
 
 To cite this dataset: *White Christmas: probability of snow at Christmas from ERA5-Land, 1950–2025,
 data version as shown on the site. https://github.com/Kochal/white_xmas*.
