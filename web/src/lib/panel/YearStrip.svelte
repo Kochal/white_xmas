@@ -163,7 +163,7 @@
 		position: absolute;
 		top: 0;
 		bottom: 0;
-		background: var(--accent-soft);
+		background: var(--surface);
 		border-radius: 3px;
 		box-shadow: inset 0 0 0 1px var(--accent);
 	}
@@ -262,7 +262,7 @@
 	}
 	.key.window {
 		width: 16px;
-		background: var(--accent-soft);
+		background: var(--surface);
 		box-shadow: inset 0 0 0 1px var(--accent);
 	}
 </style>

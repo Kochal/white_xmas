@@ -85,32 +85,21 @@ export interface WindowProbability {
 	p: number | null;
 	nValid: number;
 	nWhite: number;
-	/** Mean snow depth (cm) in the white years; null without white years. */
-	meanDepthWhite: number | null;
 }
 
 export function probability(strip: YearCell[], start: number, end: number): WindowProbability {
 	let nValid = 0;
 	let nWhite = 0;
-	let depthSum = 0;
-	let depthN = 0;
 	for (const c of strip) {
 		if (c.year < start || c.year > end || c.state === 'nodata') continue;
 		nValid++;
-		if (c.state === 'white') {
-			nWhite++;
-			if (c.depth !== null) {
-				depthSum += c.depth;
-				depthN++;
-			}
-		}
+		if (c.state === 'white') nWhite++;
 	}
 	const enough = nValid > 0 && nValid >= minValidYears(start, end);
 	return {
 		p: enough ? (100 * nWhite) / nValid : null,
 		nValid,
-		nWhite,
-		meanDepthWhite: depthN ? depthSum / depthN : null
+		nWhite
 	};
 }
 
