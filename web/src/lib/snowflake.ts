@@ -1,6 +1,7 @@
 /**
- * A tiny six-armed snowflake: three crossing lines with small side branches, white with a faint
- * blue-grey rim so it reads on pale colours too. Shared by the falling snow on the map
+ * A tiny six-armed snowflake: three crossing lines with small side branches, fine white lines with
+ * a narrow, faint blue-grey rim so it reads on pale colours too (on the light text pages the line
+ * itself is blue-grey, as white disappears there). Shared by the falling snow on the map
  * (map/snowfall.ts) and the snow in the margins of the text pages (components/Snowfall.svelte).
  *
  * Flakes are pre-rendered: a few turns of each size, so a frame only copies images. A six-armed
@@ -32,6 +33,30 @@ export function snowflakeSegments(r: number): [number, number, number, number][]
 /** Turns pre-rendered per size, over 0–60°. */
 export const SNOWFLAKE_TURNS = 10;
 
+/**
+ * Where a flake is drawn: `map` over the snow map, `light` / `dark` over the text pages in that
+ * theme.
+ */
+export type SnowflakeTone = 'map' | 'light' | 'dark';
+
+/** How the arms are stroked: a line over a slightly wider rim, widths in CSS px. */
+export interface SnowflakeStroke {
+	line: string;
+	lineWidth: number;
+	rim: string;
+	rimWidth: number;
+}
+
+/** Fine arms: under a pixel wide on the map flakes, about one on the biggest margin flakes. */
+export function snowflakeStroke(r: number, tone: SnowflakeTone = 'map'): SnowflakeStroke {
+	const lineWidth = Math.min(1, Math.max(0.6, 0.5 + 0.055 * r));
+	if (tone === 'light')
+		// white vanishes on the pale page: a single blue-grey line (the snow edge colour), no rim
+		return { line: '#8ea6c4', lineWidth, rim: 'rgba(0,0,0,0)', rimWidth: lineWidth };
+	// a narrow rim, firm enough to hold the white line on pale yellow and the light basemap
+	return { line: '#ffffff', lineWidth, rim: 'rgba(55,80,115,0.55)', rimWidth: lineWidth + 0.7 };
+}
+
 export interface SnowflakeSprite {
 	/** one image per turn, SNOWFLAKE_TURNS of them, each `size` CSS px square */
 	turns: HTMLCanvasElement[];
@@ -40,9 +65,14 @@ export interface SnowflakeSprite {
 
 /**
  * Pre-rendered turns of a flake of radius r (CSS px), drawn for a canvas at `scale` device
- * pixels per CSS px. Draw them at `size` × `size` CSS px.
+ * pixels per CSS px, in the given tone. Draw them at `size` × `size` CSS px.
  */
-export function snowflakeSprite(r: number, scale = 1): SnowflakeSprite {
+export function snowflakeSprite(
+	r: number,
+	scale = 1,
+	tone: SnowflakeTone = 'map'
+): SnowflakeSprite {
+	const stroke = snowflakeStroke(r, tone);
 	const size = Math.ceil(r * 2 + 4);
 	const px = Math.ceil(size * scale);
 	const segs = snowflakeSegments(r);
@@ -60,12 +90,12 @@ export function snowflakeSprite(r: number, scale = 1): SnowflakeSprite {
 			path.moveTo(x1, y1);
 			path.lineTo(x2, y2);
 		}
-		// a soft rim under white lines
-		g.strokeStyle = 'rgba(55,80,115,0.45)';
-		g.lineWidth = 2.4;
+		// a narrow soft rim under fine lines
+		g.strokeStyle = stroke.rim;
+		g.lineWidth = stroke.rimWidth;
 		g.stroke(path);
-		g.strokeStyle = '#fff';
-		g.lineWidth = r >= 5 ? 1.3 : 1.1;
+		g.strokeStyle = stroke.line;
+		g.lineWidth = stroke.lineWidth;
 		g.stroke(path);
 		turns.push(c);
 	}
