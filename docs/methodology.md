@@ -197,7 +197,8 @@ nearest land cell within two cells (about 20 km); places with no land cell that 
 
 The snowflakes are decoration, not data: read the colours and the place panel for numbers. Flakes
 fall where the map shows a chance of snow, and more of them where the chance is higher (none below
-5 %, over sea, where data is missing, or on glaciers). On the Change and Trend tabs, and on the
+5 %, over sea, where data is missing, or on glaciers). They fall only when the map is zoomed in to
+about one country; over a continent they would be too small to see. On the Change and Trend tabs, and on the
 Future tab's "Change vs today" view, the snow follows the chance itself: the later period of the
 change, the trend's period, or the projected chance at the same warming level. If the data has no
 such chance map, no snow falls. The animation can be switched off under the map layers, and it

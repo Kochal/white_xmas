@@ -11,7 +11,7 @@
 	import PlaceSearch from '#lib/components/PlaceSearch.svelte';
 	import Legend from '#lib/map/Legend.svelte';
 	import MapView from '#lib/map/MapView.svelte';
-	import { SNOW_STORAGE_KEY, snowLayer } from '#lib/map/snow.ts';
+	import { SNOW_STORAGE_KEY, snowAtZoom, snowLayer } from '#lib/map/snow.ts';
 	import {
 		newestCompleteDay,
 		pickSnowDay,
@@ -648,6 +648,8 @@
 							<p class="level-note" data-testid="snow-note">
 								Off: your device asks for less motion.
 							</p>
+						{:else if snow && !snowAtZoom(view.zoom)}
+							<p class="level-note" data-testid="snow-zoom-note">Zoom in to see it snow.</p>
 						{/if}
 					{/if}
 				</div>

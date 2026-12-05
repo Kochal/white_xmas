@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { parseManifest, type Colormap } from '#lib/data/manifest.ts';
-import { densityDecoder, snowLayer } from './snow';
+import { densityDecoder, snowAtZoom, snowLayer } from './snow';
 
 // the pipeline's probability colour map (export/colors.py: YlGnBu over 0–100 %)
 const PROBABILITY: Colormap = {
@@ -158,5 +158,19 @@ describe('snowLayer: which layer drives the snow', () => {
 			threshold: 'calibrated'
 		});
 		expect(snowLayer(m, fc as never)?.id).toBe('fc');
+	});
+});
+
+describe('snowAtZoom: flakes fall only once zoomed in to about a country', () => {
+	it('no snow over continents and the world', () => {
+		expect(snowAtZoom(1)).toBe(false);
+		expect(snowAtZoom(3)).toBe(false); // the starting view
+		expect(snowAtZoom(4.99)).toBe(false);
+	});
+
+	it('snow from zoom 5 in', () => {
+		expect(snowAtZoom(5)).toBe(true);
+		expect(snowAtZoom(7.5)).toBe(true);
+		expect(snowAtZoom(10)).toBe(true);
 	});
 });

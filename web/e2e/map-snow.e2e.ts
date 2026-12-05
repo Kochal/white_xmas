@@ -6,6 +6,9 @@ async function openControls(page: Page) {
 	if (await toggle.isVisible()) await toggle.click();
 }
 
+/** Zoomed in to about a country (snow falls from zoom 5 in), over the Alps. */
+const SNOWY = '/?map=5.5/47/10';
+
 /** Whether the snow canvas has any painted pixel (it is a 2D canvas, so it can be read). */
 const snowPainted = (page: Page) =>
 	page.getByTestId('snow').evaluate((c: HTMLCanvasElement) => {
@@ -16,7 +19,7 @@ const snowPainted = (page: Page) =>
 	});
 
 test('snow falls on the map, and the switch turns it off for later visits', async ({ page }) => {
-	await page.goto('/');
+	await page.goto(SNOWY);
 	await expect(page.locator('.maplibregl-canvas')).toBeVisible({ timeout: 20_000 });
 	const snow = page.getByTestId('snow');
 	await expect(snow).toBeVisible();
@@ -42,9 +45,33 @@ test('snow falls on the map, and the switch turns it off for later visits', asyn
 });
 
 test('snow changes with the layer: another tab still snows', async ({ page }) => {
-	await page.goto('/?layer=change');
+	await page.goto(`${SNOWY}&layer=change`);
 	await expect(page.locator('.maplibregl-canvas')).toBeVisible({ timeout: 20_000 });
 	await expect.poll(() => snowPainted(page), { timeout: 15_000 }).toBe(true);
+});
+
+test('flakes fall only when zoomed in to about a country', async ({ page }) => {
+	// the starting view (zoom 3): no flakes, and a short note says why
+	await page.goto('/');
+	await expect(page.locator('.maplibregl-canvas')).toBeVisible({ timeout: 20_000 });
+	await openControls(page);
+	await expect(page.getByRole('checkbox', { name: 'Snow animation' })).toBeChecked();
+	await expect(page.getByTestId('snow-zoom-note')).toHaveText('Zoom in to see it snow.');
+	await page.waitForTimeout(3000);
+	expect(await snowPainted(page)).toBe(false);
+
+	// zoomed in, it snows and the note goes
+	await page.goto(SNOWY);
+	await expect(page.locator('.maplibregl-canvas')).toBeVisible({ timeout: 20_000 });
+	await expect.poll(() => snowPainted(page), { timeout: 15_000 }).toBe(true);
+	await openControls(page);
+	await expect(page.getByTestId('snow-zoom-note')).toHaveCount(0);
+
+	// zooming back out clears the flakes
+	await page.locator('.maplibregl-canvas').focus();
+	for (let i = 0; i < 3; i++) await page.keyboard.press('-');
+	await expect.poll(() => snowPainted(page), { timeout: 10_000 }).toBe(false);
+	await expect(page.getByTestId('snow-zoom-note')).toBeVisible();
 });
 
 test('reduced motion: no snow, and the switch says why', async ({ page }) => {
@@ -60,7 +87,7 @@ test('reduced motion: no snow, and the switch says why', async ({ page }) => {
 });
 
 test('the snow does not block map clicks', async ({ page }) => {
-	await page.goto('/?map=5/48/10');
+	await page.goto(SNOWY);
 	await expect(page.locator('.maplibregl-canvas')).toBeVisible({ timeout: 20_000 });
 	await expect.poll(() => snowPainted(page), { timeout: 15_000 }).toBe(true);
 	const box = (await page.getByTestId('snow').boundingBox())!;

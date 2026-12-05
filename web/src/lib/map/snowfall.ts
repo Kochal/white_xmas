@@ -3,14 +3,16 @@
  * flakes fall, more where the layer's chance is higher (see snow.ts).
  *
  * The chance is read from the layer's own tiles at a coarse zoom, decoded once per tile into
- * a small grid, then sampled on a screen grid of CELL px. Flakes spawn in cells drawn by
- * density, fall a short way and fade, and die over cells without snow. While the map pans
- * they move with it; a zoom clears them. Nothing runs while the tab is hidden, while the map
- * moves (no new flakes), or when the view has no snow.
+ * a small grid, then sampled on a screen grid of CELL px. Flakes (tiny six-armed crystals,
+ * #lib/snowflake.ts) spawn in cells drawn by density, fall a short way turning slowly, fade, and
+ * die over cells without snow. While the map pans they move with it; a zoom clears them.
+ * Nothing runs while the tab is hidden, while the map moves (no new flakes), when the view has
+ * no snow, or when zoomed out past MIN_SNOW_ZOOM (no tiles read, no frames drawn).
  */
 import type { Map as MlMap } from 'maplibre-gl';
 import type { Colormap } from '#lib/data/manifest.ts';
-import { densityDecoder } from './snow';
+import { snowflakeSprite, SNOWFLAKE_TURNS, type SnowflakeSprite } from '#lib/snowflake.ts';
+import { densityDecoder, snowAtZoom } from './snow';
 
 export interface SnowSource {
 	/** absolute URL of the layer's PMTiles */
@@ -44,9 +46,15 @@ interface Flake {
 	sway: number;
 	phase: number;
 	size: number;
+	/** turn at birth (0–1 of 60°) and turning speed (60° turns per second, either way) */
+	turn: number;
+	spin: number;
 	age: number;
 	life: number;
 }
+
+/** Flake radii, CSS px: a few sizes. */
+const RADII = [3.2, 4.2, 5.4];
 
 /** Screen area (CSS px²) per flake where the chance is 100 %. */
 const AREA_PER_FLAKE = 450;
@@ -55,22 +63,6 @@ const flakeCap = (width: number, height: number, touch: boolean) =>
 	touch
 		? Math.round(Math.min(120, Math.max(40, (width * height) / 5000)))
 		: Math.round(Math.min(320, Math.max(80, (width * height) / 3000)));
-
-function sprite(size: number): HTMLCanvasElement {
-	const s = Math.ceil(size * 2 + 4);
-	const c = document.createElement('canvas');
-	c.width = c.height = s;
-	const g = c.getContext('2d')!;
-	const grad = g.createRadialGradient(s / 2, s / 2, 0, s / 2, s / 2, s / 2);
-	// a white core with a faint blue-grey rim, so a flake reads on pale colours too
-	grad.addColorStop(0, 'rgba(255,255,255,1)');
-	grad.addColorStop(0.5, 'rgba(255,255,255,0.95)');
-	grad.addColorStop(0.72, 'rgba(70,95,130,0.35)');
-	grad.addColorStop(1, 'rgba(70,95,130,0)');
-	g.fillStyle = grad;
-	g.fillRect(0, 0, s, s);
-	return c;
-}
 
 export class SnowOverlay {
 	private ctx: CanvasRenderingContext2D;
@@ -83,7 +75,7 @@ export class SnowOverlay {
 	private cdf = new Float32Array(0);
 	private mean = 0;
 	private flakes: Flake[] = [];
-	private sprites: HTMLCanvasElement[] = [];
+	private sprites: SnowflakeSprite[] = [];
 	private raf = 0;
 	private last = 0;
 	private moving = false;
@@ -107,7 +99,6 @@ export class SnowOverlay {
 		private fetchTile: TileFetcher
 	) {
 		this.ctx = canvas.getContext('2d')!;
-		this.sprites = [1.5, 2, 2.6].map(sprite);
 		map.on('movestart', this.onMoveStart);
 		map.on('move', this.onMove);
 		map.on('moveend', this.onMoveEnd);
@@ -197,8 +188,13 @@ export class SnowOverlay {
 		const el = this.map.getContainer();
 		this.width = el.clientWidth;
 		this.height = el.clientHeight;
-		// flakes are soft dots: a 1× canvas looks the same and costs a quarter to paint
-		this.dpr = 1;
+		// 1.5× keeps the crystals crisp enough on phones; 2× cost about twice as much to paint
+		// (4× CPU phone: +45 ms/s over 1.5×), 1× blurs them into dots
+		const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+		if (dpr !== this.dpr || !this.sprites.length) {
+			this.dpr = dpr;
+			this.sprites = RADII.map((r) => snowflakeSprite(r, dpr));
+		}
 		this.canvas.width = Math.round(this.width * this.dpr);
 		this.canvas.height = Math.round(this.height * this.dpr);
 		this.rebuild();
@@ -278,9 +274,16 @@ export class SnowOverlay {
 
 	/** Recomputes the screen density grid from the decoded tiles. */
 	private rebuild() {
-		if (!this.enabled || !this.source || !this.width) {
+		if (!this.enabled || !this.source || !this.width || !snowAtZoom(this.map.getZoom())) {
 			this.mean = 0;
 			this.grid = new Float32Array(0);
+			this.cdf = new Float32Array(0);
+			// zoomed out: no flakes and no frames (the tiles stay cached for zooming back in)
+			if (this.flakes.length) {
+				this.flakes = [];
+				this.stop();
+				this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
+			}
 			return;
 		}
 		const cols = Math.ceil(this.width / CELL);
@@ -409,6 +412,8 @@ export class SnowOverlay {
 				sway: 4 + Math.random() * 8,
 				phase: Math.random() * Math.PI * 2,
 				size: Math.floor(Math.random() * this.sprites.length),
+				turn: Math.random(),
+				spin: (Math.random() < 0.5 ? -1 : 1) * (0.08 + Math.random() * 0.17),
 				age: 0,
 				life: 2.5 + Math.random() * 3
 			});
@@ -458,11 +463,14 @@ export class SnowOverlay {
 			const fade = Math.min(1, f.age / 0.5, (f.life - f.age) / 0.8);
 			if (fade <= 0) continue;
 			const s = this.sprites[f.size];
-			g.globalAlpha = 0.9 * fade;
+			const turn = (((f.turn + f.age * f.spin) % 1) + 1) % 1;
+			g.globalAlpha = 0.95 * fade;
 			g.drawImage(
-				s,
-				f.x + Math.sin(f.phase + f.age * 1.3) * f.sway - s.width / 2,
-				f.y - s.height / 2
+				s.turns[Math.floor(turn * SNOWFLAKE_TURNS)],
+				f.x + Math.sin(f.phase + f.age * 1.3) * f.sway - s.size / 2,
+				f.y - s.size / 2,
+				s.size,
+				s.size
 			);
 		}
 		g.globalAlpha = 1;

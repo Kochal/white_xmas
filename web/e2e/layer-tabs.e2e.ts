@@ -41,9 +41,9 @@ test('layer tabs are separate buttons, with a clear selected one', async ({ page
 			expect(apart, `tabs ${i} and ${j} touch`).toBe(true);
 		}
 	// the selected tab is filled; the others are not
-	const selected = await page.locator('.layer-tabs label.checked').evaluate(
-		(el) => getComputedStyle(el).backgroundColor
-	);
+	const selected = await page
+		.locator('.layer-tabs label.checked')
+		.evaluate((el) => getComputedStyle(el).backgroundColor);
 	expect(boxes.filter((b) => b.bg === selected)).toHaveLength(1);
 
 	// keyboard: arrows move between the tabs as before

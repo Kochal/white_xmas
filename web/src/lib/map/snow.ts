@@ -12,6 +12,13 @@
 import type { Colormap, Layer, Manifest } from '#lib/data/manifest.ts';
 import { resolveLayer } from './layers.ts';
 
+/** Flakes fall only from this zoom in (about one country on screen): over a continent they
+ *  are too small to read and cost the most to draw. */
+export const MIN_SNOW_ZOOM = 5;
+
+/** Whether flakes fall at this map zoom. */
+export const snowAtZoom = (zoom: number) => zoom >= MIN_SNOW_ZOOM;
+
 /** Below this chance (in %) no flakes fall: "almost never" should look bare. */
 export const MIN_CHANCE = 5;
 /** Pixels less opaque than this are mostly sea or missing data (coasts at low zooms). */
