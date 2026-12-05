@@ -11,6 +11,7 @@
 	import PlaceSearch from '#lib/components/PlaceSearch.svelte';
 	import Legend from '#lib/map/Legend.svelte';
 	import MapView from '#lib/map/MapView.svelte';
+	import { SNOW_STORAGE_KEY, snowLayer } from '#lib/map/snow.ts';
 	import {
 		newestCompleteDay,
 		pickSnowDay,
@@ -191,6 +192,25 @@
 	const baselineLabel = $derived(
 		manifest?.windows.find((w) => w.id === manifest?.projections.baseline_window)?.label ?? ''
 	);
+	/** Snow falling on the map: on unless switched off (remembered here, not in the URL). */
+	let snowOn = $state(true);
+	let reducedMotion = $state(false);
+	const snow = $derived.by(() => {
+		// Snow now shows what satellites saw, not a chance: no flakes there
+		if (!snowOn || reducedMotion || snowNow || !manifest) return null;
+		const l = snowLayer(manifest, layer);
+		const cm = l ? manifest.colormaps[l.colormap] : undefined;
+		return l && cm ? { layer: l, colormap: cm } : null;
+	});
+	function setSnow(on: boolean) {
+		snowOn = on;
+		try {
+			if (on) localStorage.removeItem(SNOW_STORAGE_KEY);
+			else localStorage.setItem(SNOW_STORAGE_KEY, 'off');
+		} catch {
+			/* storage blocked: the switch still works for this visit */
+		}
+	}
 	const fixture = $derived(manifest?.data_version.includes('fixture') ?? false);
 	const glaciers = $derived(manifest?.glacier_style === 'hatched');
 
@@ -343,6 +363,15 @@
 	});
 
 	onMount(() => {
+		try {
+			snowOn = localStorage.getItem(SNOW_STORAGE_KEY) !== 'off';
+		} catch {
+			/* storage blocked: on */
+		}
+		const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
+		reducedMotion = motion.matches;
+		const onMotion = () => (reducedMotion = motion.matches);
+		motion.addEventListener('change', onMotion);
 		locatable = canLocate(window);
 		const url = parseUrlState(new URLSearchParams(window.location.search));
 		if (url.view) view = url.view;
@@ -378,7 +407,10 @@
 			.catch((e: Error) => {
 				fatal = e.message;
 			});
-		return () => clearTimeout(urlTimer);
+		return () => {
+			clearTimeout(urlTimer);
+			motion.removeEventListener('change', onMotion);
+		};
 	});
 </script>
 
@@ -421,6 +453,7 @@
 			}}
 			onviewchange={(v) => (view = v)}
 			onready={() => (mapReady = true)}
+			{snow}
 		/>
 	{/if}
 
@@ -600,6 +633,22 @@
 							<strong>{periods.find((p) => p.value === selection.period)?.label}</strong> global
 							warming: {levelNote}
 						</p>
+					{/if}
+					{#if !snowNow}
+						<label class="snow-toggle">
+							<input
+								type="checkbox"
+								checked={snowOn && !reducedMotion}
+								disabled={reducedMotion}
+								onchange={(e) => setSnow(e.currentTarget.checked)}
+							/>
+							Snow animation
+						</label>
+						{#if reducedMotion}
+							<p class="level-note" data-testid="snow-note">
+								Off: your device asks for less motion.
+							</p>
+						{/if}
 					{/if}
 				</div>
 			{/if}
@@ -796,6 +845,22 @@
 		font-size: 0.78rem;
 		line-height: 1.35;
 		color: var(--muted);
+	}
+	.snow-toggle {
+		display: flex;
+		align-items: center;
+		gap: 6px;
+		margin: 8px 2px 0;
+		font-size: 0.8rem;
+		color: var(--muted);
+		cursor: pointer;
+	}
+	.snow-toggle:has(input:disabled) {
+		cursor: default;
+		opacity: 0.7;
+	}
+	.snow-toggle input {
+		margin: 0;
 	}
 	.selects {
 		display: grid;

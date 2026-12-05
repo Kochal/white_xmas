@@ -1,9 +1,10 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import type { Layer } from '#lib/data/manifest.ts';
+	import type { Colormap, Layer } from '#lib/data/manifest.ts';
 	import type { MapView as View } from '#lib/url-state.ts';
 	import { climateLayerBefore, slimBasemap, withClimateLayer } from './basemap.ts';
 	import { SNOW_PROTOCOL, loadSnowTile, snowSource } from './satellite.ts';
+	import { SnowOverlay } from './snowfall.ts';
 
 	interface Props {
 		dataBase: string;
@@ -17,6 +18,8 @@
 		onviewchange: (view: View) => void;
 		/** The map has loaded and can fly. */
 		onready?: () => void;
+		/** Snow falling on the map: the chance layer that drives it (null: no snow). */
+		snow?: { layer: Layer; colormap: Colormap } | null;
 	}
 
 	let {
@@ -28,7 +31,8 @@
 		attribution,
 		onselect,
 		onviewchange,
-		onready
+		onready,
+		snow = null
 	}: Props = $props();
 
 	const STYLE_LIGHT = 'https://tiles.openfreemap.org/styles/positron';
@@ -48,6 +52,8 @@
 	});
 
 	let container: HTMLDivElement;
+	let snowCanvas: HTMLCanvasElement;
+	let snowOverlay = $state.raw<SnowOverlay | null>(null);
 	let map = $state<import('maplibre-gl').Map | null>(null);
 	let styleReady = $state(false);
 	let failed = $state<string | null>(null);
@@ -116,7 +122,7 @@
 			try {
 				await afterFirstPaint();
 				if (disposed) return;
-				const [ml, { Protocol }, worker] = await Promise.all([
+				const [ml, { Protocol, PMTiles }, worker] = await Promise.all([
 					import('maplibre-gl'),
 					import('pmtiles'),
 					import('maplibre-gl/dist/maplibre-gl-worker.mjs?url'),
@@ -198,6 +204,15 @@
 				});
 				reloadBasemap = loadBasemap;
 				dark.addEventListener('change', onScheme);
+				// the snow reads the layer's tiles through the map's own PMTiles instances
+				snowOverlay = new SnowOverlay(m, snowCanvas, async (url, z, x, y) => {
+					let p = protocol.get(url);
+					if (!p) {
+						p = new PMTiles(url);
+						protocol.add(p);
+					}
+					return (await p.getZxy(z, x, y))?.data;
+				});
 				map = m;
 			} catch (e) {
 				failed = e instanceof Error ? e.message : String(e);
@@ -213,6 +228,7 @@
 		return () => {
 			disposed = true;
 			dark.removeEventListener('change', onScheme);
+			snowOverlay?.destroy();
 			map?.remove();
 		};
 	});
@@ -222,6 +238,22 @@
 		const l = layer;
 		const s = snowDay;
 		if (map && styleReady) applyLayer(map, l, s);
+	});
+
+	// snow: follow the switch and the layer
+	$effect(() => {
+		const s = snow;
+		if (!snowOverlay) return;
+		snowOverlay.setSource(
+			s
+				? {
+						url: absolute(s.layer.url),
+						colormap: s.colormap,
+						maxzoom: Math.min(s.layer.maxzoom ?? 6, 6)
+					}
+				: null
+		);
+		snowOverlay.setEnabled(!!s);
 	});
 
 	// keep the marker on the selected cell
@@ -249,6 +281,7 @@
 	role="region"
 	aria-label="Map of white Christmas probability. Click anywhere, or use the arrow keys and press Enter, to see the history of the point at the centre."
 ></div>
+<canvas class="snow" bind:this={snowCanvas} data-testid="snow" aria-hidden="true" hidden></canvas>
 {#if basemapDown}
 	<p class="basemap-note" role="status">The background map is unavailable right now.</p>
 {/if}
@@ -263,6 +296,15 @@
 		position: absolute;
 		inset: 0;
 		background: var(--surface-2);
+	}
+	/* above the map and its markers, below the map controls (z-index 2) and the page's cards */
+	.snow {
+		position: absolute;
+		inset: 0;
+		z-index: 1;
+		width: 100%;
+		height: 100%;
+		pointer-events: none;
 	}
 	.basemap-note {
 		position: absolute;
