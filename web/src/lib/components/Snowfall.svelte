@@ -11,7 +11,12 @@
 	import { afterNavigate } from '$app/navigation';
 	import { makeFlake, step, type Flake, type Pointer } from '#lib/snow/field.ts';
 	import { flakePlan, spawnX, visibility, type Column } from '#lib/snow/margins.ts';
-	import { snowflakeSprite, SNOWFLAKE_TURNS, type SnowflakeSprite } from '#lib/snowflake.ts';
+	import {
+		snowflakeSprite,
+		SNOWFLAKE_TURNS,
+		type SnowflakeSprite,
+		type SnowflakeTone
+	} from '#lib/snowflake.ts';
 	import { SNOW_STORAGE_KEY, snowAnimationOn } from '#lib/snow/preference.ts';
 
 	/** The pointer stops stirring the snow this long after it last moved, ms. */
@@ -73,6 +78,10 @@
 		let last = 0;
 
 		const coarse = matchMedia('(pointer: coarse)');
+		const darkScheme = matchMedia('(prefers-color-scheme: dark)');
+		// white flakes vanish on the light page: they are drawn blue-grey there (app.css themes)
+		const tone = (): SnowflakeTone =>
+			darkScheme.matches && document.documentElement.dataset.theme !== 'light' ? 'dark' : 'light';
 		const measureColumn = (): Column => {
 			const prose = document.querySelector('main .prose');
 			if (!prose) return null;
@@ -92,7 +101,7 @@
 				{ length: SPRITES },
 				(_, i) => plan.minR + ((plan.maxR - plan.minR) * i) / (SPRITES - 1)
 			);
-			sprites = radii.map((r) => snowflakeSprite(r, dpr));
+			sprites = radii.map((r) => snowflakeSprite(r, dpr, tone()));
 			flakes = Array.from({ length: plan.count }, () =>
 				makeFlake(width, height, Math.random, {
 					minR: plan.minR,
@@ -170,6 +179,7 @@
 		refresh();
 		relayout = refresh;
 		addEventListener('resize', refresh);
+		darkScheme.addEventListener('change', refresh);
 		addEventListener('pointermove', onPointer, { passive: true });
 		addEventListener('touchmove', onTouch, { passive: true });
 		document.addEventListener('visibilitychange', onVisibility);
@@ -177,6 +187,7 @@
 			stop();
 			relayout = null;
 			removeEventListener('resize', refresh);
+			darkScheme.removeEventListener('change', refresh);
 			removeEventListener('pointermove', onPointer);
 			removeEventListener('touchmove', onTouch);
 			document.removeEventListener('visibilitychange', onVisibility);

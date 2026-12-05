@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { snowflakeSegments } from './snowflake';
+import { snowflakeSegments, snowflakeStroke } from './snowflake';
 
 type Seg = [number, number, number, number];
 const rotate = ([x1, y1, x2, y2]: Seg, a: number): Seg => {
@@ -55,4 +55,50 @@ describe('snowflakeSegments: a six-armed crystal', () => {
 			}
 		});
 	}
+});
+
+/** WCAG contrast ratio of two #rrggbb colours. */
+const contrast = (a: string, b: string) => {
+	const lum = (hex: string) => {
+		const [r, g, bl] = [1, 3, 5].map((i) => {
+			const c = parseInt(hex.slice(i, i + 2), 16) / 255;
+			return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+		});
+		return 0.2126 * r + 0.7152 * g + 0.0722 * bl;
+	};
+	const [x, y] = [lum(a), lum(b)].sort((m, n) => n - m);
+	return (x + 0.05) / (y + 0.05);
+};
+
+describe('snowflakeStroke: fine arms', () => {
+	it('draws the map flakes (radius 3.2–5.4) with a white line well under a pixel', () => {
+		for (const r of [3.2, 4.2, 5.4]) {
+			const s = snowflakeStroke(r);
+			expect(s.line).toBe('#ffffff');
+			expect(s.lineWidth).toBeGreaterThanOrEqual(0.6);
+			expect(s.lineWidth).toBeLessThanOrEqual(0.8);
+		}
+	});
+
+	it('keeps the bigger margin flakes (radius up to 9) thin too', () => {
+		expect(snowflakeStroke(9, 'dark').lineWidth).toBeLessThanOrEqual(1.1);
+		expect(snowflakeStroke(9, 'light').lineWidth).toBeLessThanOrEqual(1.1);
+	});
+
+	it('gives each line only a narrow rim, half a pixel or less either side', () => {
+		for (const r of [3.2, 5.4, 9]) {
+			for (const tone of ['map', 'light', 'dark'] as const) {
+				const s = snowflakeStroke(r, tone);
+				expect(s.rimWidth - s.lineWidth).toBeLessThanOrEqual(1);
+				expect(s.rimWidth).toBeLessThan(2);
+			}
+		}
+	});
+
+	it('stands out on the light page with a pale blue-grey body, white on the dark page', () => {
+		const light = snowflakeStroke(7, 'light');
+		expect(light.line).not.toBe('#ffffff');
+		expect(contrast(light.line, '#f6f8fb')).toBeGreaterThanOrEqual(1.8);
+		expect(snowflakeStroke(7, 'dark').line).toBe('#ffffff');
+	});
 });
