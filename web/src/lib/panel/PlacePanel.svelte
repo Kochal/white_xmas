@@ -159,24 +159,27 @@
 					: 'There is no data for this location in the current dataset.'}
 			</p>
 		{:else if lookup && history && head}
-			<section class="box headline" aria-live="polite">
+			<section class="box headline">
 				<h3>Chance of a white Christmas</h3>
-				<p class="big">
-					<span data-testid="headline">{formatPct(head.p)}</span>
-					{#if head.p !== null}<span class="big-unit">chance</span>{/if}
-				</p>
-				{#if head.p !== null}
-					<p>
-						<strong>{frequencyLine(definition.label, head.p)}</strong>
-						<span class="muted">({head.nWhite} of {head.nValid} years, {headWin?.label})</span>
+				<!-- read out when the place or rule changes: the number and its line, not the menu -->
+				<div aria-live="polite">
+					<p class="big">
+						<span data-testid="headline">{formatPct(head.p)}</span>
+						{#if head.p !== null}<span class="big-unit">chance</span>{/if}
 					</p>
-				{:else}
-					<p>
-						Not enough years with data in {headWin?.label} ({head.nValid} of {headWin
-							? headWin.end - headWin.start + 1
-							: '?'}); a value needs at least 80% of the years.
-					</p>
-				{/if}
+					{#if head.p !== null}
+						<p>
+							<strong>{frequencyLine(definition.label, head.p)}</strong>
+							<span class="muted">({head.nWhite} of {head.nValid} years, {headWin?.label})</span>
+						</p>
+					{:else}
+						<p>
+							Not enough years with data in {headWin?.label} ({head.nValid} of {headWin
+								? headWin.end - headWin.start + 1
+								: '?'}); a value needs at least 80% of the years.
+						</p>
+					{/if}
+				</div>
 				<label class="def">
 					<span class="visually-hidden">Definition</span>
 					<select value={definition.id} onchange={(e) => ondefinition(e.currentTarget.value)}>

@@ -71,8 +71,11 @@
 	 * `snow` (Snow now). A no-op when it already shows that.
 	 */
 	function applyLayer(m: import('maplibre-gl').Map, l: Layer | null, snow: string | null) {
+		// the snow tiles are coloured for the theme (a lighter cloud grey on the dark map); a theme
+		// switch reloads the style and comes back here, so the key changes and they load again
+		const scheme = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
 		const spec: import('maplibre-gl').RasterSourceSpecification | null = snow
-			? snowSource(snow)
+			? snowSource(snow, scheme)
 			: l
 				? { type: 'raster', url: `pmtiles://${absolute(l.url)}`, tileSize: 256 }
 				: null;

@@ -290,7 +290,7 @@
 	.hatch-light {
 		background: repeating-linear-gradient(135deg, #5a5a5a 0 2px, #f7f7f7 2px 6px);
 	}
-	/* the colours of satellite.ts SNOW_NOW_COLORS, on a light ground; white needs a darker edge */
+	/* the colours of satellite.ts SNOW_NOW_COLORS; white needs a darker edge */
 	.snow {
 		background: #fff;
 		border-color: #8a929c;
@@ -300,6 +300,12 @@
 	}
 	.cloud {
 		background: rgb(128 133 140 / 0.8);
+	}
+	/* the dark map's cloud grey (SNOW_NOW_COLORS_DARK) */
+	@media (prefers-color-scheme: dark) {
+		.cloud {
+			background: rgb(185 190 198 / 0.75);
+		}
 	}
 	.classes {
 		margin-bottom: 2px;

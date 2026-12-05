@@ -105,6 +105,23 @@ test('Snow now: the tab shows the newest complete day, its key and the NASA cred
 	await expect(attrib).toContainText('NASA GIBS', { useInnerText: false });
 });
 
+test('Snow now: cloud is a lighter grey on the dark map, so its place names stay readable', async ({
+	page
+}) => {
+	await mockGibs(page, ['2026-12-03']);
+	const cloudSwatch = () =>
+		page
+			.getByTestId('snow-now-key')
+			.locator('.swatch.cloud')
+			.evaluate((e) => getComputedStyle(e).backgroundColor);
+	await page.emulateMedia({ colorScheme: 'light' });
+	await page.goto('/?layer=snow_now');
+	await expect(page.getByTestId('snow-now-key')).toBeVisible();
+	expect(await cloudSwatch()).toBe('rgba(128, 133, 140, 0.8)');
+	await page.emulateMedia({ colorScheme: 'dark' });
+	await expect.poll(cloudSwatch).toBe('rgba(185, 190, 198, 0.75)');
+});
+
 test('Snow now: falls back to the day before when the newest day is 404', async ({ page }) => {
 	const asked = await mockGibs(page, ['2026-12-02']);
 	await page.goto('/?layer=snow_now');

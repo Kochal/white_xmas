@@ -29,9 +29,18 @@ describe('snowflakeSegments: a six-armed crystal', () => {
 			for (const [, , x, y] of arms) expect(Math.hypot(x, y)).toBeCloseTo(r, 6);
 		});
 
-		it(`has side branches on every arm (r ${r})`, () => {
-			expect(segs.length).toBeGreaterThanOrEqual(6 * 3);
-			expect(segs.length % 6).toBe(0);
+		it(`has side branches on every arm, in pairs (r ${r})`, () => {
+			const arms = segs.filter(([x1, y1]) => x1 === 0 && y1 === 0);
+			for (const [, , ax, ay] of arms) {
+				// branches that start on this arm, between the centre and the tip
+				const onArm = segs.filter(([x1, y1]) => {
+					if (x1 === 0 && y1 === 0) return false;
+					const t = (x1 * ax + y1 * ay) / (r * r);
+					return t > 0 && t < 1 && Math.abs(x1 * ay - y1 * ax) < 1e-9;
+				});
+				expect(onArm.length).toBeGreaterThanOrEqual(2);
+				expect(onArm.length % 2).toBe(0);
+			}
 		});
 
 		it(`looks the same turned by 60° (r ${r})`, () => {

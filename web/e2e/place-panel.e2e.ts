@@ -27,6 +27,11 @@ test('the place panel: titled boxes in order, the number never alone', async ({ 
 	await expect(top).toContainText(
 		/Snow on Christmas Day: (about \d+ in 10 years|never|rarely.*|almost every year|every year) \(\d+ of \d+ years, \d{4}–\d{4}\)/
 	);
+	// screen readers hear the number and its line when they change, not the whole box
+	const live = top.locator('[aria-live]');
+	await expect(live).toHaveCount(1);
+	await expect(live).toContainText(/\d+% chance/);
+	await expect(live.getByRole('combobox')).toHaveCount(0);
 	// the definition is chosen in the same box, and the line follows it
 	await top.getByRole('combobox').selectOption({ label: 'Snow on all three days' });
 	await expect(top).toContainText(/Snow on all three days: /);
