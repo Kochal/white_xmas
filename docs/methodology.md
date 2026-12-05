@@ -201,7 +201,8 @@ fall where the map shows a chance of snow, and more of them where the chance is 
 Future tab's "Change vs today" view, the snow follows the chance itself: the later period of the
 change, the trend's period, or the projected chance at the same warming level. If the data has no
 such chance map, no snow falls. The animation can be switched off under the map layers, and it
-stays off when your device asks for reduced motion.
+stays off when your device asks for reduced motion. The animation follows the layer shown, and it is
+off on Snow now: that tab shows what satellites saw, not a chance.
 
 ## Christmas forecast
 

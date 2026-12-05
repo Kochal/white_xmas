@@ -72,3 +72,14 @@ test('the snow does not block map clicks', async ({ page }) => {
 	await page.mouse.click(x, y);
 	await expect(page.getByTestId('place-panel').getByTestId('headline')).toBeVisible();
 });
+
+test('Snow now: no flakes and no switch, since it shows what satellites saw', async ({ page }) => {
+	// GIBS is never reached from the tests
+	await page.route('https://gibs.earthdata.nasa.gov/**', (r) => r.fulfill({ status: 404 }));
+	await page.goto('/?layer=snow_now');
+	await expect(page.locator('.maplibregl-canvas')).toBeVisible({ timeout: 20_000 });
+	await openControls(page);
+	await expect(page.getByTestId('snow-now-note')).toBeVisible();
+	await expect(page.getByRole('checkbox', { name: 'Snow animation' })).toHaveCount(0);
+	await expect(page.getByTestId('snow')).toBeHidden();
+});

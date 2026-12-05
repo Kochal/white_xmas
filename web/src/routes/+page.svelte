@@ -196,7 +196,8 @@
 	let snowOn = $state(true);
 	let reducedMotion = $state(false);
 	const snow = $derived.by(() => {
-		if (!snowOn || reducedMotion || !manifest) return null;
+		// Snow now shows what satellites saw, not a chance: no flakes there
+		if (!snowOn || reducedMotion || snowNow || !manifest) return null;
 		const l = snowLayer(manifest, layer);
 		const cm = l ? manifest.colormaps[l.colormap] : undefined;
 		return l && cm ? { layer: l, colormap: cm } : null;
@@ -633,17 +634,21 @@
 							warming: {levelNote}
 						</p>
 					{/if}
-					<label class="snow-toggle">
-						<input
-							type="checkbox"
-							checked={snowOn && !reducedMotion}
-							disabled={reducedMotion}
-							onchange={(e) => setSnow(e.currentTarget.checked)}
-						/>
-						Snow animation
-					</label>
-					{#if reducedMotion}
-						<p class="level-note" data-testid="snow-note">Off: your device asks for less motion.</p>
+					{#if !snowNow}
+						<label class="snow-toggle">
+							<input
+								type="checkbox"
+								checked={snowOn && !reducedMotion}
+								disabled={reducedMotion}
+								onchange={(e) => setSnow(e.currentTarget.checked)}
+							/>
+							Snow animation
+						</label>
+						{#if reducedMotion}
+							<p class="level-note" data-testid="snow-note">
+								Off: your device asks for less motion.
+							</p>
+						{/if}
 					{/if}
 				</div>
 			{/if}
