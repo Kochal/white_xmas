@@ -1,18 +1,31 @@
 <!--
-	D-14: small snowflakes fall behind the text pages. Moving the pointer (or dragging a finger)
-	pushes and swirls nearby flakes; they then settle back to falling. Not shown at all with
+	D-14, D-18: snowflakes fall behind the text pages, in the margins beside the text column, where
+	they are big and clearly visible; over the text only faintly (phones, without margins, get a few
+	small faint ones). Moving the pointer (or dragging a finger) pushes and swirls nearby flakes;
+	they then settle back to falling. Not shown at all with
 	prefers-reduced-motion or when "Snow animation" is switched off on the map; paused while the
 	tab is hidden. Decorative: aria-hidden, no events.
 -->
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { flakeCount, makeFlake, step, type Flake, type Pointer } from '#lib/snow/field.ts';
+	import { afterNavigate } from '$app/navigation';
+	import { makeFlake, step, type Flake, type Pointer } from '#lib/snow/field.ts';
+	import { flakePlan, spawnX, visibility, type Column } from '#lib/snow/margins.ts';
+	import { snowflakeSprite } from '#lib/snow/sprite.ts';
 	import { SNOW_STORAGE_KEY, snowAnimationOn } from '#lib/snow/preference.ts';
 
 	/** The pointer stops stirring the snow this long after it last moved, ms. */
 	const IDLE_MS = 250;
 	/** On touch screens (phones, tablets) the snow is drawn at most 30 times a second, to save battery. */
 	const COARSE_FRAME_MS = 1000 / 30;
+	/** Sprites pre-rendered per page layout, from the smallest to the biggest flake. */
+	const SPRITES = 5;
+	/** Opacity of a flake in a margin. */
+	const OPACITY = 0.95;
+
+	/** Re-measures the text column; set while the snow runs (a new page has a new column). */
+	let relayout: (() => void) | null = null;
+	afterNavigate(() => relayout?.());
 
 	let enabled = $state(false);
 	let canvas: HTMLCanvasElement | undefined = $state();
@@ -48,30 +61,50 @@
 
 		let width = 0;
 		let height = 0;
+		let dpr = 1;
+		let column: Column = null;
 		let flakes: Flake[] = [];
-		let color = '';
+		let sprites: HTMLCanvasElement[] = [];
+		let radii: number[] = [];
 		let pointer: Pointer | null = null;
 		let lastMove = 0;
 		let frame = 0;
 		let last = 0;
 
-		const readColor = () => {
-			color = getComputedStyle(el).getPropertyValue('--snow').trim() || '#8ea6c4';
+		const coarse = matchMedia('(pointer: coarse)');
+		const measureColumn = (): Column => {
+			const prose = document.querySelector('main .prose');
+			if (!prose) return null;
+			const r = prose.getBoundingClientRect();
+			return { left: r.left, right: r.right };
 		};
-		const resize = () => {
+		const layout = () => {
 			width = el.clientWidth;
 			height = el.clientHeight;
-			// one backing pixel per CSS pixel: soft dots need no sharper canvas, and it keeps the
-			// raster cost low on high-density phone screens
-			el.width = Math.round(width);
-			el.height = Math.round(height);
-			const n = flakeCount(width, height);
-			while (flakes.length < n) flakes.push(makeFlake(width, height));
-			flakes.length = n;
-			for (const f of flakes) {
-				if (f.x > width) f.x = Math.random() * width;
-				if (f.y > height) f.y = Math.random() * height;
-			}
+			// touch screens: one backing pixel per CSS pixel (with 30 fps) to save battery
+			dpr = coarse.matches ? 1 : Math.min(devicePixelRatio || 1, 2);
+			el.width = Math.round(width * dpr);
+			el.height = Math.round(height * dpr);
+			column = measureColumn();
+			const plan = flakePlan(width, height, column);
+			radii = Array.from(
+				{ length: SPRITES },
+				(_, i) => plan.minR + ((plan.maxR - plan.minR) * i) / (SPRITES - 1)
+			);
+			sprites = radii.map((r) => snowflakeSprite(r, dpr));
+			flakes = Array.from({ length: plan.count }, () =>
+				makeFlake(width, height, Math.random, {
+					minR: plan.minR,
+					maxR: plan.maxR,
+					x: spawnX(width, column)
+				})
+			);
+		};
+		const spriteFor = (r: number) => {
+			let best = 0;
+			for (let i = 1; i < radii.length; i++)
+				if (Math.abs(radii[i] - r) < Math.abs(radii[best] - r)) best = i;
+			return sprites[best];
 		};
 		const move = (x: number, y: number, t: number) => {
 			const dt = (t - lastMove) / 1000;
@@ -94,7 +127,6 @@
 			if (t) move(t.clientX, t.clientY, e.timeStamp);
 		};
 
-		const coarse = matchMedia('(pointer: coarse)');
 		const draw = (now: number) => {
 			frame = requestAnimationFrame(draw);
 			// 30 fps on touch screens; the 4 ms slack keeps a 60 Hz display at every other frame
@@ -103,18 +135,22 @@
 			last = now;
 			if (pointer && now - lastMove > IDLE_MS) pointer = null;
 			const t = now / 1000;
-			ctx.clearRect(0, 0, width, height);
-			ctx.fillStyle = color;
+			ctx.setTransform(1, 0, 0, 1, 0, 0);
+			ctx.clearRect(0, 0, el.width, el.height);
 			for (const f of flakes) {
-				step(f, dt, pointer, width, height, t);
-				ctx.globalAlpha = 0.6 + f.r * 0.05; // at most 0.75: the contrast check in app.css assumes it
-				ctx.beginPath();
-				ctx.arc(f.x, f.y, f.r, 0, 6.283);
-				ctx.fill();
+				if (step(f, dt, pointer, width, height, t)) f.x = spawnX(width, column);
+				// full in a margin, faint (at most 15%) over the text, so reading is never disturbed
+				const sprite = spriteFor(f.r);
+				const size = sprite.width / dpr;
+				ctx.globalAlpha = OPACITY * visibility(f.x, width, column, size / 2);
+				const cos = Math.cos(f.angle) * dpr;
+				const sin = Math.sin(f.angle) * dpr;
+				ctx.setTransform(cos, sin, -sin, cos, f.x * dpr, f.y * dpr);
+				ctx.drawImage(sprite, -size / 2, -size / 2, size, size);
 			}
 		};
 		const start = () => {
-			if (frame || document.hidden) return;
+			if (frame || document.hidden || flakes.length === 0) return; // nothing to draw: no loop
 			last = 0;
 			frame = requestAnimationFrame(draw);
 		};
@@ -123,23 +159,26 @@
 			frame = 0;
 		};
 		const onVisibility = () => (document.hidden ? stop() : start());
-		const scheme = matchMedia('(prefers-color-scheme: dark)');
 
-		readColor();
-		resize();
-		start();
-		addEventListener('resize', resize);
+		// (re)measure the page, then run the loop only if it has flakes
+		const refresh = () => {
+			layout();
+			stop();
+			start();
+		};
+		refresh();
+		relayout = refresh;
+		addEventListener('resize', refresh);
 		addEventListener('pointermove', onPointer, { passive: true });
 		addEventListener('touchmove', onTouch, { passive: true });
 		document.addEventListener('visibilitychange', onVisibility);
-		scheme.addEventListener('change', readColor);
 		return () => {
 			stop();
-			removeEventListener('resize', resize);
+			relayout = null;
+			removeEventListener('resize', refresh);
 			removeEventListener('pointermove', onPointer);
 			removeEventListener('touchmove', onTouch);
 			document.removeEventListener('visibilitychange', onVisibility);
-			scheme.removeEventListener('change', readColor);
 		};
 	});
 </script>

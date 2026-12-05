@@ -1,22 +1,19 @@
 import { describe, expect, it } from 'vitest';
-import { flakeCount, makeFlake, step, windAt, type Flake, type Pointer } from './field';
+import { makeFlake, step, windAt, type Flake, type Pointer } from './field';
 
 const still = (x: number, y: number): Pointer => ({ x, y, vx: 0, vy: 0 });
-
-describe('snowflake count', () => {
-	it('scales with the viewport and stays modest', () => {
-		expect(flakeCount(412, 915)).toBe(30); // Pixel 7: the floor
-		expect(flakeCount(1280, 720)).toBe(66);
-		expect(flakeCount(1920, 1080)).toBe(120); // capped
-		expect(flakeCount(3840, 2160)).toBe(120);
-	});
-});
 
 describe('wind around the pointer', () => {
 	it('does nothing beyond its radius or with no pointer', () => {
 		const p: Pointer = { x: 100, y: 100, vx: 500, vy: 0 };
 		expect(windAt(p, 100, 400)).toEqual({ ax: 0, ay: 0 });
 		expect(windAt(null, 100, 100)).toEqual({ ax: 0, ay: 0 });
+	});
+
+	it('reaches 150 px, now that the flakes are bigger', () => {
+		const moving: Pointer = { x: 100, y: 100, vx: 800, vy: 0 };
+		expect(windAt(moving, 240, 100).ax).toBeGreaterThan(0);
+		expect(windAt(moving, 251, 100)).toEqual({ ax: 0, ay: 0 });
 	});
 
 	it('pushes nearby flakes away from a resting pointer', () => {
@@ -62,6 +59,8 @@ describe('a flake over time', () => {
 		r: 2,
 		fall: 30,
 		phase: 0,
+		angle: 0,
+		spin: 0.3,
 		...over
 	});
 
@@ -83,11 +82,21 @@ describe('a flake over time', () => {
 
 	it('re-enters at the top after leaving the bottom, and wraps sideways', () => {
 		const f = flake({ y: 605 });
-		step(f, 1 / 60, null, 800, 600, 0);
+		expect(step(f, 1 / 60, null, 800, 600, 0)).toBe(true); // tells the caller it re-entered
 		expect(f.y).toBeLessThan(0);
+		expect(step(flake(), 1 / 60, null, 800, 600, 0)).toBe(false);
 		const g = flake({ x: 805, vx: 200, vy: 0 });
 		step(g, 1 / 60, null, 800, 600, 0);
 		expect(g.x).toBeLessThan(20);
+	});
+
+	it('turns slowly while falling, and faster when blown sideways', () => {
+		const calm = flake();
+		step(calm, 1, null, 800, 600, 0);
+		expect(calm.angle).toBeCloseTo(0.3, 1);
+		const blown = flake({ vx: 300 });
+		step(blown, 1 / 60, null, 800, 600, 0);
+		expect(blown.angle).toBeGreaterThan(0.3 / 60);
 	});
 
 	it('is pushed by the pointer', () => {
@@ -115,6 +124,19 @@ describe('new flakes', () => {
 			expect(f.r).toBeLessThanOrEqual(3);
 			expect(f.fall).toBeGreaterThanOrEqual(18);
 			expect(f.fall).toBeLessThanOrEqual(55);
+		}
+	});
+
+	it('take a size range and a starting x', () => {
+		let s = 3;
+		const rand = () => (s = (s * 16807) % 2147483647) / 2147483647;
+		for (let i = 0; i < 200; i++) {
+			const f = makeFlake(800, 600, rand, { minR: 3.5, maxR: 9, x: 50 });
+			expect(f.x).toBe(50);
+			expect(f.r).toBeGreaterThanOrEqual(3.5);
+			expect(f.r).toBeLessThanOrEqual(9);
+			expect(f.fall).toBeLessThanOrEqual(60);
+			expect(Math.abs(f.spin)).toBeLessThanOrEqual(0.6);
 		}
 	});
 });
