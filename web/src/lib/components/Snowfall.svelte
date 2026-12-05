@@ -11,17 +11,18 @@
 	import { afterNavigate } from '$app/navigation';
 	import { makeFlake, step, type Flake, type Pointer } from '#lib/snow/field.ts';
 	import { flakePlan, spawnX, visibility, type Column } from '#lib/snow/margins.ts';
-	import { snowflakeSprite } from '#lib/snow/sprite.ts';
+	import { snowflakeSprite, SNOWFLAKE_TURNS, type SnowflakeSprite } from '#lib/snowflake.ts';
 	import { SNOW_STORAGE_KEY, snowAnimationOn } from '#lib/snow/preference.ts';
 
 	/** The pointer stops stirring the snow this long after it last moved, ms. */
 	const IDLE_MS = 250;
 	/** On touch screens (phones, tablets) the snow is drawn at most 30 times a second, to save battery. */
 	const COARSE_FRAME_MS = 1000 / 30;
-	/** Sprites pre-rendered per page layout, from the smallest to the biggest flake. */
+	/** Sizes of the shared snowflake pre-rendered per page layout, smallest to biggest. */
 	const SPRITES = 5;
 	/** Opacity of a flake in a margin. */
 	const OPACITY = 0.95;
+	const SIXTH = Math.PI / 3;
 
 	/** Re-measures the text column; set while the snow runs (a new page has a new column). */
 	let relayout: (() => void) | null = null;
@@ -64,7 +65,7 @@
 		let dpr = 1;
 		let column: Column = null;
 		let flakes: Flake[] = [];
-		let sprites: HTMLCanvasElement[] = [];
+		let sprites: SnowflakeSprite[] = [];
 		let radii: number[] = [];
 		let pointer: Pointer | null = null;
 		let lastMove = 0;
@@ -137,16 +138,16 @@
 			const t = now / 1000;
 			ctx.setTransform(1, 0, 0, 1, 0, 0);
 			ctx.clearRect(0, 0, el.width, el.height);
+			ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 			for (const f of flakes) {
 				if (step(f, dt, pointer, width, height, t)) f.x = spawnX(width, column);
 				// full in a margin, faint (at most 15%) over the text, so reading is never disturbed
-				const sprite = spriteFor(f.r);
-				const size = sprite.width / dpr;
+				const { turns, size } = spriteFor(f.r);
 				ctx.globalAlpha = OPACITY * visibility(f.x, width, column, size / 2);
-				const cos = Math.cos(f.angle) * dpr;
-				const sin = Math.sin(f.angle) * dpr;
-				ctx.setTransform(cos, sin, -sin, cos, f.x * dpr, f.y * dpr);
-				ctx.drawImage(sprite, -size / 2, -size / 2, size, size);
+				// the shared flake comes pre-rendered in turns over 0-60° (six arms repeat after that)
+				const sixth = ((f.angle % SIXTH) + SIXTH) % SIXTH;
+				const turn = turns[Math.floor((sixth / SIXTH) * SNOWFLAKE_TURNS) % SNOWFLAKE_TURNS];
+				ctx.drawImage(turn, f.x - size / 2, f.y - size / 2, size, size);
 			}
 		};
 		const start = () => {
