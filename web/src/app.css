@@ -44,10 +44,14 @@
 	box-sizing: border-box;
 }
 
+/* The page background is on html only, so the snow canvas (z-index -1) shows above it. */
+html {
+	background: var(--bg);
+}
+
 html,
 body {
 	margin: 0;
-	background: var(--bg);
 	color: var(--text);
 	font: 16px/1.5 var(--font);
 	-webkit-text-size-adjust: 100%;

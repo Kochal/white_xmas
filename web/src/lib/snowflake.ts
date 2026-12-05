@@ -1,7 +1,7 @@
 /**
  * A tiny six-armed snowflake: three crossing lines with small side branches, white with a faint
  * blue-grey rim so it reads on pale colours too. Shared by the falling snow on the map
- * (map/snowfall.ts) and, later, the text pages.
+ * (map/snowfall.ts) and the snow in the margins of the text pages (components/Snowfall.svelte).
  *
  * Flakes are pre-rendered: a few turns of each size, so a frame only copies images. A six-armed
  * flake looks the same after 60°, so the turns cover 0–60° and repeat.
