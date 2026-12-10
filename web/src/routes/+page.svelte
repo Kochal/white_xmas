@@ -473,6 +473,9 @@
 	<div class="overlay-top" class:hidden-mobile={!!at && panelExpanded}>
 		<div class="controls" class:open={controlsOpen}>
 			<h1 class="intro">How likely is a white Christmas where you live?</h1>
+			<p class="intro-text">
+				The chance of snow at Christmas anywhere on Earth, from every December since 1950.
+			</p>
 			<div class="search-row">
 				<div class="search-wrap">
 					<PlaceSearch
@@ -749,10 +752,16 @@
 		box-shadow: var(--shadow);
 	}
 	.intro {
-		margin: 0 2px 8px;
+		margin: 0 2px 2px;
 		font-size: 1.02rem;
 		line-height: 1.3;
 		font-weight: 650;
+	}
+	.intro-text {
+		margin: 0 2px 8px;
+		font-size: 0.85rem;
+		line-height: 1.35;
+		color: var(--muted);
 	}
 	.search-row {
 		display: flex;
@@ -988,6 +997,10 @@
 		}
 		.intro {
 			font-size: 0.92rem;
+			margin-bottom: 2px;
+		}
+		.intro-text {
+			font-size: 0.8rem;
 			margin-bottom: 6px;
 		}
 		.layers-toggle {
