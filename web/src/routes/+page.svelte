@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { onMount, tick, untrack } from 'svelte';
 	import { beforeNavigate, goto } from '$app/navigation';
-	import { DATA_BASE } from '#lib/config.ts';
+	import { DATA_BASE, SITE_URL } from '#lib/config.ts';
 	import type { Layer, Manifest } from '#lib/data/manifest.ts';
 	import { dayLabel, leadNote, runLabel } from '#lib/data/forecast.ts';
 	import type { Place } from '#lib/data/places.ts';
@@ -46,6 +46,7 @@
 	import PlacePanel from '#lib/panel/PlacePanel.svelte';
 	import type { PlaceLabel } from '#lib/panel/types.ts';
 	import Seo from '#lib/components/Seo.svelte';
+	import { websiteLd } from '#lib/seo.ts';
 	import { parseUrlState, serializeUrlState, type MapView as View } from '#lib/url-state.ts';
 
 	const DEFAULT_VIEW: View = { zoom: 3, lat: 48, lon: 10 };
@@ -428,6 +429,7 @@
 <Seo
 	title="White Christmas: how likely is snow at Christmas where you live?"
 	description="Look up how often there has been snow on the ground at Christmas anywhere on Earth since 1950, how that has changed, and how it changes in a warmer world."
+	jsonLd={websiteLd(SITE_URL)}
 />
 
 <svelte:window
