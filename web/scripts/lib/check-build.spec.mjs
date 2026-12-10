@@ -29,10 +29,20 @@ const page = (site, extra = '') => `<!doctype html><head>
 <meta name="twitter:image" content="${site}/og-image.png" />
 </head><body>${extra}</body>`;
 
+/** sitemap.xml and robots.txt as the build writes them, for the given site URL and pages. */
+const seo = (site, paths = ['/']) => ({
+	'sitemap.xml': `<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+${paths.map((p) => `<url><loc>${site}${p}</loc><lastmod>2026-12-10</lastmod></url>`).join('\n')}
+</urlset>`,
+	'robots.txt': `User-agent: *\nDisallow:\n\nSitemap: ${site}/sitemap.xml\n`
+});
+
 describe('checkBuild', () => {
 	it('accepts a clean root build for a custom domain', () => {
 		const site = 'https://snowatchristmas.com';
 		const dir = build({
+			...seo(site),
 			'index.html': page(
 				site,
 				'<a href="/about/">about</a> <a href="https://github.com/Kochal/white_xmas">repo</a>'
@@ -45,6 +55,7 @@ describe('checkBuild', () => {
 	it('flags a hard-coded /white_xmas in a root build, but not the repo link', () => {
 		const site = 'https://snowatchristmas.com';
 		const dir = build({
+			...seo(site),
 			'index.html': page(site),
 			'_app/immutable/a.js':
 				'const u="/white_xmas/data/x"; const r="https://github.com/Kochal/white_xmas";'
@@ -73,9 +84,12 @@ describe('checkBuild', () => {
 
 	it('accepts a github.io build under its base and flags links outside it', () => {
 		const site = 'https://kochal.github.io/white_xmas';
-		const ok = build({ 'index.html': page(site, '<a href="/white_xmas/about/">x</a>') });
+		const ok = build({
+			...seo(site),
+			'index.html': page(site, '<a href="/white_xmas/about/">x</a>')
+		});
 		expect(checkBuild({ dir: ok, base: '/white_xmas', siteUrl: site })).toEqual([]);
-		const bad = build({ 'index.html': page(site, '<a href="/about/">x</a>') });
+		const bad = build({ ...seo(site), 'index.html': page(site, '<a href="/about/">x</a>') });
 		expect(checkBuild({ dir: bad, base: '/white_xmas', siteUrl: site })).toEqual([
 			expect.stringContaining('root-absolute URL outside base')
 		]);
@@ -83,7 +97,11 @@ describe('checkBuild', () => {
 
 	it('ignores the data tree and reports an empty build', () => {
 		const site = 'https://snowatchristmas.com';
-		const dir = build({ 'index.html': page(site), 'data/manifest.json': '{"u":"/white_xmas/"}' });
+		const dir = build({
+			...seo(site),
+			'index.html': page(site),
+			'data/manifest.json': '{"u":"/white_xmas/"}'
+		});
 		expect(checkBuild({ dir, base: '', siteUrl: site })).toEqual([]);
 		const empty = build({ 'data/x.json': '{}' });
 		expect(checkBuild({ dir: empty, base: '' })).toEqual([
@@ -93,10 +111,12 @@ describe('checkBuild', () => {
 	it('allows other github.io links on a custom domain, but not kochal.github.io', () => {
 		const site = 'https://snowatchristmas.com';
 		const ok = build({
+			...seo(site),
 			'index.html': page(site, '<a href="https://maplibre.github.io/maplibre-gl-js/docs/">docs</a>')
 		});
 		expect(checkBuild({ dir: ok, base: '', siteUrl: site })).toEqual([]);
 		const bad = build({
+			...seo(site),
 			'index.html': page(site, '<a href="https://Kochal.github.io/x/">old</a>')
 		});
 		expect(checkBuild({ dir: bad, base: '', siteUrl: site })).toEqual([
@@ -108,16 +128,86 @@ describe('checkBuild', () => {
 		const site = 'https://kochal.github.io/white_xmas';
 		const html = page(site, '<a href="/white_xmas/">x</a>');
 		const ok = build({
+			...seo(site),
 			'index.html': html,
 			'_app/a.js': 'const d=`/white_xmas/data`; const x=a+"data/"+b; const y="data/x"'
 		});
 		expect(checkBuild({ dir: ok, base: '/white_xmas', siteUrl: site })).toEqual([]);
 		for (const literal of ['"/data/x.json"', "'/_app/immutable/y.js'", '`/data/${p}`']) {
-			const bad = build({ 'index.html': html, '_app/a.js': `fetch(${literal})` });
+			const bad = build({
+				...seo(site),
+				'index.html': html,
+				'_app/a.js': `fetch(${literal})`
+			});
 			expect(checkBuild({ dir: bad, base: '/white_xmas', siteUrl: site })).toEqual([
 				expect.stringContaining('root-absolute URL in a base-path build')
 			]);
 		}
+	});
+});
+
+describe('checkBuild: sitemap, robots.txt and structured data', () => {
+	const site = 'https://snowatchristmas.com';
+	const ld = (json) => `<script type="application/ld+json">${json}</script>`;
+
+	it('accepts a sitemap of the built pages, a robots.txt that names it and valid JSON-LD', () => {
+		const dir = build({
+			...seo(site, ['/', '/about/']),
+			'index.html': page(site, ld('{"@context":"https://schema.org","@type":"WebSite"}')),
+			'about/index.html': page(site)
+		});
+		expect(checkBuild({ dir, base: '', siteUrl: site })).toEqual([]);
+	});
+
+	it('fails without sitemap.xml, without robots.txt or without its Sitemap line', () => {
+		const { 'robots.txt': robots, 'sitemap.xml': sitemap } = seo(site);
+		const noSitemap = build({ 'robots.txt': robots, 'index.html': page(site) });
+		expect(checkBuild({ dir: noSitemap, base: '', siteUrl: site })).toEqual([
+			expect.stringContaining('sitemap.xml is missing')
+		]);
+		const noRobots = build({ 'sitemap.xml': sitemap, 'index.html': page(site) });
+		expect(checkBuild({ dir: noRobots, base: '', siteUrl: site })).toEqual([
+			expect.stringContaining('robots.txt is missing')
+		]);
+		const noLine = build({
+			'sitemap.xml': sitemap,
+			'robots.txt': 'User-agent: *\nDisallow:\nSitemap: https://www.example.org/sitemap.xml\n',
+			'index.html': page(site)
+		});
+		expect(checkBuild({ dir: noLine, base: '', siteUrl: site })).toEqual([
+			expect.stringContaining(`robots.txt has no "Sitemap: ${site}/sitemap.xml" line`)
+		]);
+	});
+
+	it('flags sitemap URLs off the site URL, and URLs with no built page', () => {
+		const other = 'https://www.example.org';
+		const dir = build({
+			...seo(site),
+			'sitemap.xml': `<urlset><url><loc>${site}/</loc></url><url><loc>${other}/about/</loc></url><url><loc>${site}/rankings/</loc></url></urlset>`,
+			'index.html': page(site)
+		});
+		expect(checkBuild({ dir, base: '', siteUrl: site })).toEqual([
+			expect.stringContaining(`sitemap.xml: ${other}/about/ is not under the site URL`),
+			expect.stringContaining(`sitemap.xml: ${site}/rankings/ has no page in the build`)
+		]);
+	});
+
+	it('flags an empty sitemap', () => {
+		const dir = build({
+			...seo(site),
+			'sitemap.xml': '<urlset></urlset>',
+			'index.html': page(site)
+		});
+		expect(checkBuild({ dir, base: '', siteUrl: site })).toEqual([
+			expect.stringContaining('sitemap.xml lists no URLs')
+		]);
+	});
+
+	it('flags JSON-LD that does not parse', () => {
+		const dir = build({ ...seo(site), 'index.html': page(site, ld('{"@type":"WebSite",}')) });
+		expect(checkBuild({ dir, base: '', siteUrl: site })).toEqual([
+			expect.stringContaining('index.html: JSON-LD does not parse')
+		]);
 	});
 });
 
@@ -138,7 +228,7 @@ describe('check-build CLI', () => {
 
 	it('takes the site URL from PUBLIC_SITE_URL and passes a clean build', () => {
 		const site = 'https://snowatchristmas.com';
-		const dir = build({ 'index.html': page(site) });
+		const dir = build({ ...seo(site), 'index.html': page(site) });
 		const r = run(['--dir', dir], { PUBLIC_SITE_URL: site });
 		expect(r.status).toBe(0);
 		expect(r.stdout).toContain('build check ok');

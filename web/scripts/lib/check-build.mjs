@@ -1,6 +1,6 @@
 // Checks that a finished build in build/ matches the base path and site URL it was built for.
 // Used by scripts/check-build.mjs (CLI, run in CI) and unit-tested in check-build.spec.mjs.
-import { readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 
 const TEXT_EXT = new Set(['.html', '.js', '.mjs', '.css', '.json', '.txt', '.xml', '.webmanifest']);
@@ -92,6 +92,17 @@ export function checkBuild({ dir, base = '', siteUrl }) {
 		if (!rel.endsWith('.html')) continue;
 		pages++;
 
+		// 5. structured data must parse, or Google ignores it
+		for (const m of text.matchAll(
+			/<script[^>]*type="application\/ld\+json"[^>]*>([\s\S]*?)<\/script>/gi
+		)) {
+			try {
+				JSON.parse(m[1]);
+			} catch (e) {
+				problems.push(`${rel}: JSON-LD does not parse: ${e instanceof Error ? e.message : e}`);
+			}
+		}
+
 		// 3b. root-absolute links in a base-path build must stay under the base
 		if (base !== '') {
 			for (const m of text.matchAll(/\b(?:href|src)="(\/(?!\/)[^"]*)"/g)) {
@@ -120,5 +131,45 @@ export function checkBuild({ dir, base = '', siteUrl }) {
 	}
 	if (files === 0) problems.push(`no text files found in ${dir} (did the build run?)`);
 	else if (pages === 0) problems.push(`no HTML pages found in ${dir}`);
+	else if (siteUrl) problems.push(...checkCrawlFiles(dir, siteUrl));
+	return problems;
+}
+
+/**
+ * 6. sitemap.xml lists only built pages, on the site URL; robots.txt points crawlers at it.
+ * @param {string} dir
+ * @param {string} siteUrl
+ * @returns {string[]}
+ */
+function checkCrawlFiles(dir, siteUrl) {
+	const problems = [];
+	const sitemapFile = path.join(dir, 'sitemap.xml');
+	if (!existsSync(sitemapFile)) {
+		problems.push('sitemap.xml is missing');
+	} else {
+		const locs = [...readFileSync(sitemapFile, 'utf8').matchAll(/<loc>\s*([^<]*?)\s*<\/loc>/g)].map(
+			(m) => m[1]
+		);
+		if (locs.length === 0) problems.push('sitemap.xml lists no URLs');
+		for (const loc of locs) {
+			if (loc !== siteUrl && !loc.startsWith(`${siteUrl}/`)) {
+				problems.push(`sitemap.xml: ${loc} is not under the site URL ${siteUrl}`);
+				continue;
+			}
+			// the canonical form of a page ends in a slash and is built as <path>/index.html
+			const rel = loc.slice(siteUrl.length).replace(/^\//, '');
+			if (!existsSync(path.join(dir, rel, 'index.html')))
+				problems.push(`sitemap.xml: ${loc} has no page in the build`);
+		}
+	}
+	const robotsFile = path.join(dir, 'robots.txt');
+	const line = `Sitemap: ${siteUrl}/sitemap.xml`;
+	if (!existsSync(robotsFile)) problems.push('robots.txt is missing');
+	else if (
+		!readFileSync(robotsFile, 'utf8')
+			.split(/\r?\n/)
+			.some((l) => l.trim() === line)
+	)
+		problems.push(`robots.txt has no "${line}" line`);
 	return problems;
 }
