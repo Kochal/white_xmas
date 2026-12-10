@@ -27,13 +27,13 @@ function chunk(type: string, data: Buffer) {
 }
 
 /** A 256 px GIBS-like tile: palette 0 no snow (0,255,0, transparent), 1 full snow (255,0,0),
- *  2 cloud (0,191,255, transparent), in three vertical bands. */
-const TILE = (() => {
+ *  2 cloud (0,191,255, transparent); `index` gives the palette index of each column. */
+function tile(index: (x: number) => number) {
 	const ihdr = Buffer.alloc(13);
 	ihdr.writeUInt32BE(256, 0);
 	ihdr.writeUInt32BE(256, 4);
 	ihdr.set([8, 3, 0, 0, 0], 8);
-	const row = Buffer.from([0, ...Array.from({ length: 256 }, (_, x) => Math.floor((x * 3) / 256))]);
+	const row = Buffer.from([0, ...Array.from({ length: 256 }, (_, x) => index(x))]);
 	return Buffer.concat([
 		Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
 		chunk('IHDR', ihdr),
@@ -42,18 +42,24 @@ const TILE = (() => {
 		chunk('IDAT', deflateSync(Buffer.concat(Array.from({ length: 256 }, () => row)))),
 		chunk('IEND', Buffer.alloc(0))
 	]);
-})();
+}
 
-/** Serves the mocked tile for the given days and 404 for the rest; returns the requested URLs. */
-async function mockGibs(page: Page, days: string[]) {
+/** No snow, snow and cloud in three vertical bands. */
+const TILE = tile((x) => Math.floor((x * 3) / 256));
+
+/** Serves a tile for the given days (the bands, or one tile per day) and 404 for the rest, for
+ *  every satellite; returns the requested URLs. */
+async function mockGibs(page: Page, days: string[] | Record<string, Buffer>) {
+	const tiles = Array.isArray(days) ? Object.fromEntries(days.map((d) => [d, TILE])) : days;
 	const asked: string[] = [];
 	await page.route(GIBS, (route) => {
 		const url = route.request().url();
 		asked.push(url);
-		return days.some((d) => url.includes(`/${d}/`))
+		const day = Object.keys(tiles).find((d) => url.includes(`/${d}/`));
+		return day
 			? route.fulfill({
 					contentType: 'image/png',
-					body: TILE,
+					body: tiles[day],
 					headers: { 'access-control-allow-origin': '*' }
 				})
 			: route.fulfill({ status: 404, contentType: 'text/html', body: 'Not found' });
@@ -70,7 +76,7 @@ test.beforeEach(async ({ page }) => {
 	await page.clock.setFixedTime(new Date('2026-12-04T16:24:00Z'));
 });
 
-test('Snow now: the tab shows the newest complete day, its key and the NASA credit', async ({
+test('Snow now: the tab shows the latest clear view up to the newest complete day, its key and the NASA credit', async ({
 	page
 }) => {
 	const asked = await mockGibs(page, ['2026-12-03', '2026-12-02']);
@@ -82,7 +88,7 @@ test('Snow now: the tab shows the newest complete day, its key and the NASA cred
 	await expect(page).toHaveURL(/layer=snow_now/);
 	const legend = page.getByLabel('Legend');
 	await expect(legend.getByRole('heading', { name: 'Snow now' })).toBeVisible();
-	await expect(legend).toContainText('Satellite, 3 Dec');
+	await expect(legend).toContainText('Latest clear view, 1–3 Dec');
 	// the three classes, so cloud gaps aren't read as no snow (on phones too, without "Key")
 	const key = legend.getByTestId('snow-now-key');
 	await expect(key).toContainText('Snow');
@@ -92,12 +98,18 @@ test('Snow now: the tab shows the newest complete day, its key and the NASA cred
 	const snowSwatch = key.locator('.swatch.snow');
 	await expect(snowSwatch).toHaveCSS('background-color', 'rgb(255, 255, 255)');
 	await expect(snowSwatch).not.toHaveCSS('border-top-color', 'rgb(255, 255, 255)');
-	await expect(page.getByTestId('snow-now-note')).toContainText('3 Dec');
+	await expect(page.getByTestId('snow-now-note')).toContainText('1–3 Dec');
 
-	// map tiles of that day come from GIBS (through the recolouring protocol)
+	// map tiles of that day come from GIBS (through the compositing protocol), from each satellite
 	await expect
 		.poll(() => asked.filter((u) => /2026-12-03\/GoogleMapsCompatible_Level8\/[1-8]\//.test(u)))
 		.not.toHaveLength(0);
+	for (const sat of ['VIIRS_NOAA20', 'VIIRS_NOAA21', 'MODIS_Aqua'])
+		expect(
+			asked.some(
+				(u) => u.includes(sat) && /2026-12-03\/GoogleMapsCompatible_Level8\/[1-8]\//.test(u)
+			)
+		).toBe(true);
 	expect(asked.some((u) => u.includes('/2026-12-04/'))).toBe(false); // not today's partial day
 
 	// attribution per the GIBS terms
@@ -125,7 +137,7 @@ test('Snow now: cloud is a lighter grey on the dark map, so its place names stay
 test('Snow now: falls back to the day before when the newest day is 404', async ({ page }) => {
 	const asked = await mockGibs(page, ['2026-12-02']);
 	await page.goto('/?layer=snow_now');
-	await expect(page.getByLabel('Legend')).toContainText('Satellite, 2 Dec');
+	await expect(page.getByLabel('Legend')).toContainText('Latest clear view, 30 Nov–2 Dec');
 	await expect
 		.poll(() => asked.filter((u) => /2026-12-02\/GoogleMapsCompatible_Level8\/[1-8]\//.test(u)))
 		.not.toHaveLength(0);
@@ -152,6 +164,35 @@ test('Snow now: the place panel keeps the Christmas history', async ({ page }) =
 	await expect(panel.getByTestId('year-strip').locator('.cell')).not.toHaveCount(0);
 });
 
+test('Snow now: under cloud on the newest day, the place shows an older clear view and its age', async ({
+	page
+}) => {
+	const asked = await mockGibs(page, {
+		'2026-12-03': tile(() => 2), // cloud everywhere
+		'2026-12-02': tile(() => 1), // snow everywhere
+		'2026-12-01': tile(() => 0)
+	});
+	await page.goto('/?layer=snow_now&at=48.1374,11.5755&place=Munich');
+	const box = page.getByTestId('panel-snow-now');
+	await expect(box).toContainText('Snow');
+	await expect(page.getByTestId('snow-seen')).toHaveText('Seen clear 2 days ago, 2 Dec.');
+	// every pixel was seen on 2 Dec, so 1 Dec's tiles are never asked (only its world tile)
+	await expect
+		.poll(() => asked.filter((u) => /2026-12-02\/GoogleMapsCompatible_Level8\/[1-8]\//.test(u)))
+		.not.toHaveLength(0);
+	expect(asked.filter((u) => /2026-12-01\/GoogleMapsCompatible_Level8\/[1-8]\//.test(u))).toEqual(
+		[]
+	);
+});
+
+test('Snow now: says when clouds hid a place all three days', async ({ page }) => {
+	await mockGibs(page, { '2026-12-03': tile(() => 2), '2026-12-02': tile(() => 2) });
+	await page.goto('/?layer=snow_now&at=48.1374,11.5755&place=Munich');
+	await expect(page.getByTestId('snow-seen')).toHaveText(
+		'Clouds or darkness hid the ground on all of 1–3 Dec.'
+	);
+});
+
 test('Snow now: no request goes to NASA unless the tab is opened', async ({ page }) => {
 	const asked = await mockGibs(page, ['2026-12-03']);
 	await page.goto('/');
@@ -166,7 +207,7 @@ test('Snow now: the legend names the source and leaves the map credits readable'
 }) => {
 	await mockGibs(page, ['2026-12-03']);
 	await page.goto('/?layer=snow_now');
-	await expect(page.getByLabel('Legend')).toContainText('Satellite, 3 Dec · NASA');
+	await expect(page.getByLabel('Legend')).toContainText('Latest clear view, 1–3 Dec · NASA');
 	// every credit (NASA GIBS, OpenFreeMap, ERA5-Land, ECMWF…) is on top where it starts,
 	// on phones too, where the attribution spans the width under the legend
 	const links = page.locator('.maplibregl-ctrl-attrib-inner a');
@@ -178,7 +219,8 @@ test('Snow now: the legend names the source and leaves the map credits readable'
 					.filter((a) => {
 						const r = a.getBoundingClientRect();
 						const top = document.elementFromPoint(r.left + 2, r.top + r.height / 2);
-						return !a.closest('.maplibregl-ctrl-attrib')!.contains(top);
+						// a link MapLibre has just replaced is detached: counts as not readable yet
+						return !a.closest('.maplibregl-ctrl-attrib')?.contains(top);
 					})
 					.map((a) => a.textContent)
 			)
@@ -203,7 +245,7 @@ test('Snow now: opening the tab again after a failure tries again', async ({ pag
 	await openLayers(page);
 	await page.getByRole('radio', { name: 'Probability' }).check();
 	await page.getByRole('radio', { name: 'Snow now' }).check();
-	await expect(page.getByLabel('Legend')).toContainText('Satellite, 3 Dec');
+	await expect(page.getByLabel('Legend')).toContainText('Latest clear view, 1–3 Dec');
 });
 
 test('methodology has a Snow now section the legend links to', async ({ page }) => {

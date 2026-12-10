@@ -16,7 +16,11 @@
 		newestCompleteDay,
 		pickSnowDay,
 		pickSnowDayAgain,
-		type SnowPick
+		snowRangeLabel,
+		snowSeenAt,
+		snowSeenLine,
+		type SnowPick,
+		type SnowSeen
 	} from '#lib/map/satellite.ts';
 	import {
 		NOT_LOCATED,
@@ -101,6 +105,27 @@
 			})
 			.finally(() => (snowPicking = false));
 	}
+	/** Snow now: what the satellites last saw at the selected place (undefined: loading). */
+	let snowSeen = $state<SnowSeen | null | undefined>(undefined);
+	let snowSeenSeq = 0;
+	$effect(() => {
+		const day = snowNow ? snowDay : null;
+		const place = at;
+		const seq = ++snowSeenSeq;
+		snowSeen = undefined;
+		if (!day || !place) return;
+		snowSeenAt(place.lon, place.lat, day)
+			.catch(() => null)
+			.then((s) => {
+				if (seq === snowSeenSeq) snowSeen = s;
+			});
+	});
+	const snowSeenText = $derived.by(() => {
+		if (!snowNow || !snowDay) return null;
+		if (snowSeen === undefined) return 'Looking at the satellite view…';
+		if (snowSeen === null) return 'The satellite view of this place could not be loaded.';
+		return snowSeenLine(snowSeen, snowDay, new Date());
+	});
 	const kinds = $derived<TabKind[]>(
 		manifest ? availableKinds(manifest, selection.definition, selection.threshold) : []
 	);
@@ -177,7 +202,7 @@
 			: (forecast?.snowfall?.amount_mm_we ?? manifest?.snowfall?.amount_mm_we)
 	);
 	const legendSubtitle = $derived.by(() => {
-		if (snowNow) return snowDay ? `Satellite, ${dayLabel(snowDay)} · NASA` : '';
+		if (snowNow) return snowDay ? `Latest clear view, ${snowRangeLabel(snowDay)} · NASA` : '';
 		if (!definition) return '';
 		if (isForecast(selection.kind) && selection.period === 'snowfall')
 			return `Dec 24–26 · ${snowfallAmount(snowfallMm)}`;
@@ -593,7 +618,7 @@
 					{#if snowNow}
 						<p class="level-note" data-testid="snow-now-note">
 							{snowDay
-								? `What satellites saw on ${dayLabel(snowDay)}. Grey: clouds or darkness hid the ground.`
+								? `Each place shows the latest clear view satellites had of it on ${snowRangeLabel(snowDay)}. Grey: clouds or darkness hid the ground all three days.`
 								: snowDay === null
 									? 'The satellite map is not available right now.'
 									: 'Loading the satellite map…'}
@@ -698,6 +723,7 @@
 			error={lookupError}
 			{label}
 			{selection}
+			snowNow={snowSeenText ? { text: snowSeenText, what: snowSeen?.what ?? null } : null}
 			expanded={panelExpanded}
 			onclose={closePanel}
 			ontoggle={() => (panelExpanded = !panelExpanded)}

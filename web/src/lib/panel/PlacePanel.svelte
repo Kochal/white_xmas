@@ -26,6 +26,8 @@
 		error: string | null;
 		label: PlaceLabel | null;
 		selection: Selection;
+		/** Snow now: what the satellites last saw here (null: another tab). */
+		snowNow?: { text: string; what: 'snow' | 'no_snow' | 'water' | 'unknown' | null } | null;
 		expanded: boolean;
 		onclose: () => void;
 		ontoggle: () => void;
@@ -39,6 +41,7 @@
 		error,
 		label,
 		selection,
+		snowNow = null,
 		expanded,
 		onclose,
 		ontoggle,
@@ -148,6 +151,18 @@
 	</header>
 
 	<div class="body" id="panel-body">
+		{#if snowNow}
+			<section class="box" data-testid="panel-snow-now" aria-live="polite">
+				<h3>Snow now</h3>
+				{#if snowNow.what === 'snow' || snowNow.what === 'no_snow'}
+					<p class="seen">
+						<span class="swatch {snowNow.what}" aria-hidden="true"></span>
+						<strong>{snowNow.what === 'snow' ? 'Snow' : 'No snow'}</strong>
+					</p>
+				{/if}
+				<p data-testid="snow-seen">{snowNow.text}</p>
+			</section>
+		{/if}
 		{#if loading}
 			<p class="muted" aria-live="polite">Loading the snow history…</p>
 		{:else if error}
@@ -359,6 +374,25 @@
 	}
 	.box p {
 		margin: 4px 0;
+	}
+	.seen {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		font-size: 1.15rem;
+	}
+	/* the Snow now map's colours (satellite.ts SNOW_NOW_COLORS); white needs an edge */
+	.swatch {
+		width: 16px;
+		height: 16px;
+		border-radius: 4px;
+		border: 1px solid rgb(0 0 0 / 0.25);
+	}
+	.swatch.snow {
+		background: #fff;
+	}
+	.swatch.no_snow {
+		background: rgb(93 138 91);
 	}
 	.panel {
 		position: absolute;

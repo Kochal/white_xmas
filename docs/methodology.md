@@ -280,27 +280,42 @@ days ahead. It is refreshed with every new run, twice a day.
 
 ## Snow now
 
-The **Snow now** tab shows where satellites saw snow on the ground on one recent day. It is not
-from ERA5-Land and not part of the data downloads: the map loads NASA's ready-made daily images
-straight from NASA when the tab is opened.
+The **Snow now** tab shows, for each place, the latest clear view satellites had of the ground in
+the last three days: snow or no snow. It is not from ERA5-Land and not part of the data downloads:
+the map loads NASA's ready-made daily images straight from NASA when the tab is opened, and puts
+them together in your browser.
 
-- **Source.** The daily snow cover of the VIIRS instrument on the NOAA-20 satellite, as served by
-  NASA's Global Imagery Browse Services (GIBS, layer `VIIRS_NOAA20_NDSI_Snow_Cover`). VIIRS sees
-  the ground at about 375–500 m; the map tiles go down to about 600 m, so zoomed far in the
-  squares are the tiles' pixels, not more detail.
-- **Which day.** One UTC day, the newest that is complete: yesterday from 06:00 UTC, the day before
-  until then (the last passes of a day reach NASA a few hours later). If that day is missing, the
-  map shows the day before. The date is on the map ("Satellite, 3 Dec").
+- **Source.** The daily snow cover of three satellites, as served by NASA's Global Imagery Browse
+  Services (GIBS): the VIIRS instrument on NOAA-20 and on NOAA-21 (layers
+  `VIIRS_NOAA20_NDSI_Snow_Cover`, `VIIRS_NOAA21_NDSI_Snow_Cover`) and the MODIS instrument on
+  Aqua (`MODIS_Aqua_NDSI_Snow_Cover`). VIIRS sees the ground at about 375–500 m and MODIS at
+  about 500 m; the map tiles go down to about 600 m, so zoomed far in the squares are the tiles'
+  pixels, not more detail. (Suomi NPP and Terra carried the same instruments but stopped sending
+  snow maps in November and December 2026.)
+- **Which days.** The newest complete UTC day (yesterday from 06:00 UTC, the day before until
+  then: the last passes of a day reach NASA a few hours later; if that day is missing, the day
+  before) and the two days before it. The days are on the map ("Latest clear view, 7–9 Dec").
+- **Latest clear view.** For each pixel the map takes the newest day on which one of the
+  satellites saw the ground: NOAA-20 first, then NOAA-21, then Aqua, then the day before, and so
+  on. Cloud and darkness don't count as a view. So one place can show yesterday and its neighbour
+  three days ago: the place panel says when a place was last seen clear ("Seen clear 2 days ago,
+  8 Dec"). Snow that fell or melted since then isn't on the map. The browser stops going back as
+  soon as every pixel of a map square has been seen, so a clear day needs one image per
+  satellite.
 - **What "snow" means here.** Snow reflects visible light but absorbs short-wave infrared; the
   Normalized Difference Snow Index (NDSI) compares the two. Where it is high enough, the ground
   is counted as snow-covered: white on the map, patchy snow (snow under trees, a thin cover) as
   well as full cover. It says nothing about depth: a dusting and a metre look the same.
 - **Clouds and darkness.** A satellite that looks at reflected sunlight can't see through cloud or
-  in the dark. Those places are grey, not green: there may be snow under them. In December the
-  far north gets no daylight, so it is grey all day.
+  in the dark. Places hidden on all three days are grey, not green: there may be snow under them.
+  In December the far north gets no daylight, so it stays grey.
+- **A fault in NASA's images.** Where the data of a day ends, some of NASA's images have
+  rectangles marked "no snow" in place of "no data" (seen in December 2026, mostly in the dark
+  far north). The map treats no-snow areas that meet "no data" along a perfectly straight line as
+  no view and looks at the older days there instead.
 - **Limits.** Cloud edges, shadows and bright sand or salt flats can be mistaken for snow, and snow
-  under dense forest can be missed. The place panel does not use this map: it keeps showing the
-  ERA5-Land history.
+  under dense forest can be missed. The place panel keeps showing the ERA5-Land history; on this
+  tab it also says what the satellites last saw there and when.
 
 ## Limitations: read this before quoting a number
 
