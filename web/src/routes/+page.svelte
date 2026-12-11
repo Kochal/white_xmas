@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { onMount, tick, untrack } from 'svelte';
 	import { beforeNavigate, goto } from '$app/navigation';
-	import { DATA_BASE } from '#lib/config.ts';
+	import { DATA_BASE, SITE_URL } from '#lib/config.ts';
 	import type { Layer, Manifest } from '#lib/data/manifest.ts';
 	import { dayLabel, leadNote, runLabel } from '#lib/data/forecast.ts';
 	import type { Place } from '#lib/data/places.ts';
@@ -46,6 +46,7 @@
 	import PlacePanel from '#lib/panel/PlacePanel.svelte';
 	import type { PlaceLabel } from '#lib/panel/types.ts';
 	import Seo from '#lib/components/Seo.svelte';
+	import { websiteLd } from '#lib/seo.ts';
 	import { parseUrlState, serializeUrlState, type MapView as View } from '#lib/url-state.ts';
 
 	const DEFAULT_VIEW: View = { zoom: 3, lat: 48, lon: 10 };
@@ -428,6 +429,7 @@
 <Seo
 	title="White Christmas: how likely is snow at Christmas where you live?"
 	description="Look up how often there has been snow on the ground at Christmas anywhere on Earth since 1950, how that has changed, and how it changes in a warmer world."
+	jsonLd={websiteLd(SITE_URL)}
 />
 
 <svelte:window
@@ -471,6 +473,9 @@
 	<div class="overlay-top" class:hidden-mobile={!!at && panelExpanded}>
 		<div class="controls" class:open={controlsOpen}>
 			<h1 class="intro">How likely is a white Christmas where you live?</h1>
+			<p class="intro-text">
+				The chance of snow at Christmas anywhere on Earth, from every December since 1950.
+			</p>
 			<div class="search-row">
 				<div class="search-wrap">
 					<PlaceSearch
@@ -747,10 +752,16 @@
 		box-shadow: var(--shadow);
 	}
 	.intro {
-		margin: 0 2px 8px;
+		margin: 0 2px 2px;
 		font-size: 1.02rem;
 		line-height: 1.3;
 		font-weight: 650;
+	}
+	.intro-text {
+		margin: 0 2px 8px;
+		font-size: 0.85rem;
+		line-height: 1.35;
+		color: var(--muted);
 	}
 	.search-row {
 		display: flex;
@@ -986,6 +997,10 @@
 		}
 		.intro {
 			font-size: 0.92rem;
+			margin-bottom: 2px;
+		}
+		.intro-text {
+			font-size: 0.8rem;
 			margin-bottom: 6px;
 		}
 		.layers-toggle {

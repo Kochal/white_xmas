@@ -50,8 +50,9 @@ Facts checked against GitHub's docs on 2026-11-19 are marked with a source numbe
 - **No `web/static/CNAME`.** GitHub's docs say that with a GitHub Actions publishing source "no
   `CNAME` file is created" and any existing `CNAME` file is ignored (source 1). The domain is
   set in the Pages settings (step 3) and a file would do nothing, so it is left out.
-- Nothing else depends on the host: there is no service worker, web manifest or sitemap;
-  `robots.txt` has no absolute URLs; the e2e tests use `localhost`; internal links use
+- Nothing else depends on the host: there is no service worker or web manifest; `sitemap.xml`,
+  the `robots.txt` Sitemap line and the JSON-LD are written at build time from
+  `PUBLIC_SITE_URL` (and checked by `npm run check:build`); the e2e tests use `localhost`; internal links use
   SvelteKit's `resolve()`. Browser caches are per origin, so a returning visitor fetches the tiles
   they need again from the new origin.
 

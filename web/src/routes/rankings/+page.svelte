@@ -87,6 +87,10 @@
 
 <div class="prose wide">
 	<h1>Rankings</h1>
+	<p>
+		Which big cities have the best chance of snow on the ground at Christmas, and where white
+		Christmases have become rarer, from every December since 1950.
+	</p>
 	<p class="lede">
 		{defLabel}{thresholdLabel}, for places with at least
 		<label class="inline">

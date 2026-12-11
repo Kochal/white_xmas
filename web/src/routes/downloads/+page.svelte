@@ -1,7 +1,8 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import Seo from '#lib/components/Seo.svelte';
-	import { DOWNLOADS_URL, REPO_URL } from '#lib/config.ts';
+	import { DOWNLOADS_URL, REPO_URL, SITE_URL } from '#lib/config.ts';
+	import { datasetLd } from '#lib/seo.ts';
 	import { getDataSource } from '#lib/data/client.ts';
 	import type { Manifest } from '#lib/data/manifest.ts';
 
@@ -23,6 +24,7 @@
 <Seo
 	title="Downloads · White Christmas"
 	description="Download the white Christmas data: Cloud Optimized GeoTIFFs, the snow cube and a CSV for cities, under CC BY 4.0."
+	jsonLd={datasetLd(SITE_URL, DOWNLOADS_URL)}
 />
 
 <article class="prose">

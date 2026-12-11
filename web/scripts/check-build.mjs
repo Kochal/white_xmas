@@ -4,7 +4,8 @@
 // Defaults to the BASE_PATH and PUBLIC_SITE_URL environment variables, like the build itself.
 // A root build (empty base) must not contain "/white_xmas"; a build for a custom domain must
 // not contain a kochal.github.io URL; a base-path build must not build root-absolute data or
-// asset URLs; canonical/og tags must be on the site URL (required). Exits 1 on problems.
+// asset URLs; canonical/og tags must be on the site URL (required); sitemap.xml must list only
+// built pages on the site URL, robots.txt must name it, and JSON-LD must parse. Exits 1 on problems.
 import path from 'node:path';
 import { parseArgs } from 'node:util';
 import { checkBuild } from './lib/check-build.mjs';
