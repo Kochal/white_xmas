@@ -1,7 +1,20 @@
 /**
- * "Snow now": today's snow cover seen from satellites, from NASA GIBS's daily VIIRS NOAA-20
- * NDSI snow cover tiles. Sources, licence and latency: docs/methodology.md, "Snow now".
+ * "Snow now": the latest clear view of the snow cover from satellites, from NASA GIBS's daily
+ * NDSI snow cover tiles of three satellites over the last three days, composited per pixel
+ * (composite.ts). Sources, licence and latency: docs/methodology.md, "Snow now".
  */
+
+import {
+	NEVER,
+	NO_SNOW,
+	SNOW,
+	WATER,
+	compositeTile,
+	decodePalettedPng,
+	drawComposite,
+	tileClasses,
+	type Composite
+} from './composite.ts';
 
 /** GIBS publishes a UTC data day as the swaths come in, ~3 h after each pass; by 06:00 UTC
  *  the day before is complete. */
@@ -23,17 +36,37 @@ const dayBefore = (day: string) => {
 };
 
 export const GIBS_LAYER = 'VIIRS_NOAA20_NDSI_Snow_Cover';
+/**
+ * The daily snow layers composited, in order of preference within a day. All use GIBS's
+ * MODIS_NDSI_Snow_Cover colours. SNPP (stopped 3 Nov 2026) and Terra (stopped 2 Dec 2026) no
+ * longer publish; a satellite without a day is skipped (snowDayAvailable).
+ */
+export const SNOW_LAYERS = [
+	GIBS_LAYER,
+	'VIIRS_NOAA21_NDSI_Snow_Cover',
+	'MODIS_Aqua_NDSI_Snow_Cover'
+] as const;
+/** How many days back the composite looks, the newest day included. */
+export const SNOW_DAYS = 3;
 /** GoogleMapsCompatible_Level8: tiles exist for zoom 0–8; the map overzooms past that. */
 export const SNOW_MAX_ZOOM = 8;
-const GIBS = `https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/${GIBS_LAYER}/default`;
+const GIBS = 'https://gibs.earthdata.nasa.gov/wmts/epsg3857/best';
 
 export function snowTileUrl(
 	day: string,
 	z: number | string,
 	y: number | string,
-	x: number | string
+	x: number | string,
+	layer: string = GIBS_LAYER
 ) {
-	return `${GIBS}/${day}/GoogleMapsCompatible_Level8/${z}/${y}/${x}.png`;
+	return `${GIBS}/${layer}/default/${day}/GoogleMapsCompatible_Level8/${z}/${y}/${x}.png`;
+}
+
+/** The days of the composite, newest first: `day` and the SNOW_DAYS - 1 days before it. */
+export function snowDays(day: string): string[] {
+	const out = [day];
+	while (out.length < SNOW_DAYS) out.push(dayBefore(out[out.length - 1]));
+	return out;
 }
 
 type Rgba = [number, number, number, number];
@@ -57,80 +90,6 @@ export const SNOW_NOW_COLORS_DARK = {
 	...SNOW_NOW_COLORS,
 	cloud: [185, 190, 198, 191] as Rgba
 };
-
-/** GIBS colours (colormap MODIS_NDSI_Snow_Cover) of the classes that aren't snow. In the tile
- *  they are transparent, but each keeps its own RGB in the palette. */
-const NO_SNOW = '0,255,0';
-const WATER = new Set(['0,0,255', '35,35,117']); // inland water, ocean
-
-/** The colour of one GIBS palette entry: opaque entries are snow (any snow index). */
-function classColor(r: number, g: number, b: number, a: number, scheme: Scheme): Rgba {
-	const colors = scheme === 'dark' ? SNOW_NOW_COLORS_DARK : SNOW_NOW_COLORS;
-	if (a > 0) return colors.snow;
-	const key = `${r},${g},${b}`;
-	if (key === NO_SNOW) return colors.noSnow;
-	if (WATER.has(key)) return [0, 0, 0, 0];
-	// cloud, night, no decision, missing, fill: no view of the ground
-	return colors.cloud;
-}
-
-const CRC_TABLE = (() => {
-	const t = new Uint32Array(256);
-	for (let n = 0; n < 256; n++) {
-		let c = n;
-		for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
-		t[n] = c >>> 0;
-	}
-	return t;
-})();
-
-function crc32(b: Uint8Array): number {
-	let c = 0xffffffff;
-	for (let i = 0; i < b.length; i++) c = CRC_TABLE[(c ^ b[i]) & 0xff] ^ (c >>> 8);
-	return (c ^ 0xffffffff) >>> 0;
-}
-
-const PNG_SIGNATURE = [137, 80, 78, 71, 13, 10, 26, 10];
-
-/**
- * Recolours a GIBS snow tile by rewriting its palette (PLTE) and transparency (tRNS) in place.
- * The pixels (IDAT) are not touched, so this costs a few microseconds per tile, no decoding.
- * Anything that isn't a paletted PNG with both chunks comes back unchanged.
- */
-export function recolorSnowTile(png: Uint8Array, scheme: Scheme = 'light'): Uint8Array {
-	if (png.length < 8 || PNG_SIGNATURE.some((x, i) => png[i] !== x)) return png;
-	const out = png.slice();
-	const v = new DataView(out.buffer, out.byteOffset, out.byteLength);
-	let plte = -1;
-	let plteLen = 0;
-	let trns = -1;
-	let trnsLen = 0;
-	for (let p = 8; p + 12 <= out.length;) {
-		const n = v.getUint32(p);
-		const type = String.fromCharCode(out[p + 4], out[p + 5], out[p + 6], out[p + 7]);
-		if (type === 'PLTE') [plte, plteLen] = [p, n];
-		if (type === 'tRNS') [trns, trnsLen] = [p, n];
-		if (type === 'IDAT') break;
-		p += 12 + n;
-	}
-	if (plte < 0 || trns < 0) return png;
-	const count = plteLen / 3;
-	for (let i = 0; i < count; i++) {
-		const o = plte + 8 + 3 * i;
-		const a = i < trnsLen ? out[trns + 8 + i] : 255;
-		const c = classColor(out[o], out[o + 1], out[o + 2], a, scheme);
-		out[o] = c[0];
-		out[o + 1] = c[1];
-		out[o + 2] = c[2];
-		if (i < trnsLen) out[trns + 8 + i] = c[3];
-	}
-	for (const [p, n] of [
-		[plte, plteLen],
-		[trns, trnsLen]
-	])
-		v.setUint32(p + 8 + n, crc32(out.subarray(p + 4, p + 8 + n)));
-	return out;
-}
 
 /**
  * The day to show: the newest complete day, or the day before when its tiles aren't there
@@ -170,9 +129,9 @@ export function pickSnowDayAgain(last: SnowPick | null, now: Date): boolean {
 export const SNOW_PROTOCOL = 'gibs-snow';
 
 export const SNOW_ATTRIBUTION =
-	'Snow cover: <a href="https://nasa-gibs.github.io/gibs-api-docs/" target="_blank" rel="noopener">NASA GIBS</a> (VIIRS, NOAA-20)';
+	'Snow cover: <a href="https://nasa-gibs.github.io/gibs-api-docs/" target="_blank" rel="noopener">NASA GIBS</a> (VIIRS NOAA-20, NOAA-21; MODIS Aqua)';
 
-/** The raster source of the snow cover of a day. */
+/** The raster source of the latest clear view up to `day`. */
 export function snowSource(
 	day: string,
 	scheme: Scheme = 'light'
@@ -186,18 +145,165 @@ export function snowSource(
 	};
 }
 
-/** MapLibre protocol handler: fetches a GIBS tile and recolours it (recolorSnowTile). */
+/** A source of the composite: one satellite's tile of one day. */
+export interface SnowSource {
+	layer: string;
+	day: string;
+}
+
+type Fetcher = (url: string, init?: { signal?: AbortSignal }) => Promise<Response>;
+
+/**
+ * Builds and caches composites. One per page (snowCompositor); tests make their own with a
+ * mocked fetch. Which satellite has which day is asked once per satellite and day (its world
+ * tile, z0), so a missing day costs one request, not one per tile.
+ */
+export function createSnowCompositor(fetcher: Fetcher, cacheSize = 96) {
+	const days = new Map<string, Promise<boolean>>();
+	const tiles = new Map<string, Promise<Composite | null>>();
+
+	function dayAvailable(layer: string, day: string): Promise<boolean> {
+		const key = `${layer}/${day}`;
+		let p = days.get(key);
+		if (!p) {
+			p = fetcher(snowTileUrl(day, 0, 0, 0, layer)).then(
+				(r) => r.ok,
+				() => {
+					days.delete(key); // the network, not GIBS: ask again next time
+					return false;
+				}
+			);
+			days.set(key, p);
+		}
+		return p;
+	}
+
+	async function load(s: SnowSource, z: number, y: number, x: number, signal?: AbortSignal) {
+		if (!(await dayAvailable(s.layer, s.day))) return null;
+		const r = await fetcher(snowTileUrl(s.day, z, y, x, s.layer), { signal });
+		// GIBS answers 404 outside a day's data
+		if (!r.ok) return null;
+		try {
+			const img = await decodePalettedPng(new Uint8Array(await r.arrayBuffer()));
+			return { cls: tileClasses(img), width: img.width, height: img.height };
+		} catch {
+			return null;
+		}
+	}
+
+	/** The composite of tile z/y/x up to `day` (null: no satellite has data there). */
+	function composite(
+		day: string,
+		z: number,
+		y: number,
+		x: number,
+		signal?: AbortSignal
+	): Promise<Composite | null> {
+		const key = `${day}/${z}/${y}/${x}`;
+		const hit = tiles.get(key);
+		if (hit) {
+			tiles.delete(key); // most recently used last
+			tiles.set(key, hit);
+			return hit;
+		}
+		const groups = snowDays(day).map((d) => SNOW_LAYERS.map((layer) => ({ layer, day: d })));
+		// ask about every satellite day now, not a round trip later at each day
+		for (const g of groups) for (const src of g) void dayAvailable(src.layer, src.day);
+		const p = compositeTile(groups, (s) => load(s, z, y, x, signal));
+		tiles.set(key, p);
+		// an aborted or failed tile is built again next time
+		p.catch(() => tiles.delete(key));
+		while (tiles.size > cacheSize) tiles.delete(tiles.keys().next().value!);
+		return p;
+	}
+
+	return { composite, dayAvailable };
+}
+
+export type SnowCompositor = ReturnType<typeof createSnowCompositor>;
+
+let shared: SnowCompositor | null = null;
+/** The page's compositor, shared by the map's tiles and the place panel. */
+export function snowCompositor(): SnowCompositor {
+	return (shared ??= createSnowCompositor((url, init) => fetch(url, init)));
+}
+
+/** MapLibre protocol handler: the composite of a tile, drawn in the map's colours. */
 export async function loadSnowTile(
 	params: { url: string },
-	abort: AbortController
+	abort: AbortController,
+	compositor: SnowCompositor = snowCompositor()
 ): Promise<{ data: ArrayBuffer }> {
 	const [scheme, day, z, y, x] = params.url.slice(SNOW_PROTOCOL.length + 3).split('/');
-	const r = await fetch(snowTileUrl(day, z, y, x), { signal: abort.signal });
-	// GIBS answers 404 outside the day's data; the map shows nothing there
-	if (!r.ok) throw new Error(`${r.status} ${snowTileUrl(day, z, y, x)}`);
-	const png = recolorSnowTile(
-		new Uint8Array(await r.arrayBuffer()),
-		scheme === 'dark' ? 'dark' : 'light'
-	);
+	const c = await compositor.composite(day, +z, +y, +x, abort.signal);
+	if (!c) throw new Error(`no snow data for ${day}/${z}/${y}/${x}`);
+	const png = await drawComposite(c, scheme === 'dark' ? SNOW_NOW_COLORS_DARK : SNOW_NOW_COLORS);
 	return { data: png.buffer.slice(png.byteOffset, png.byteOffset + png.byteLength) as ArrayBuffer };
+}
+
+/** What the satellites last saw at a place. */
+export interface SnowSeen {
+	/** snow, no snow, water, or unknown (cloud or darkness all SNOW_DAYS days, or no data) */
+	what: 'snow' | 'no_snow' | 'water' | 'unknown';
+	/** the day it was seen clear (YYYY-MM-DD), null for water and unknown */
+	day: string | null;
+}
+
+/** The pixel of a place in a GoogleMapsCompatible tile of zoom z (256 px). */
+export function tilePixel(lon: number, lat: number, z: number) {
+	const n = 2 ** z * 256;
+	const clamped = Math.max(-85.0511, Math.min(85.0511, lat));
+	const s = Math.sin((clamped * Math.PI) / 180);
+	const px = Math.min(n - 1, Math.max(0, Math.floor(((lon + 180) / 360) * n)));
+	const py = Math.min(
+		n - 1,
+		Math.max(0, Math.floor((0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)) * n))
+	);
+	return { x: px >> 8, y: py >> 8, px: px & 255, py: py & 255 };
+}
+
+/** What the composite up to `day` saw at a place (the finest tiles, zoom SNOW_MAX_ZOOM). */
+export async function snowSeenAt(
+	lon: number,
+	lat: number,
+	day: string,
+	compositor: SnowCompositor = snowCompositor()
+): Promise<SnowSeen> {
+	const t = tilePixel(((((lon + 180) % 360) + 360) % 360) - 180, lat, SNOW_MAX_ZOOM);
+	const c = await compositor.composite(day, SNOW_MAX_ZOOM, t.y, t.x);
+	if (!c) return { what: 'unknown', day: null };
+	const i = t.py * c.width + t.px;
+	const cls = c.cls[i];
+	const age = c.age[i];
+	if (cls === WATER) return { what: 'water', day: null };
+	if ((cls !== SNOW && cls !== NO_SNOW) || age === NEVER) return { what: 'unknown', day: null };
+	return { what: cls === SNOW ? 'snow' : 'no_snow', day: snowDays(day)[age] ?? null };
+}
+
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const dm = (iso: string) => {
+	const [, m, d] = iso.split('-').map(Number);
+	return { d, m: MONTHS[m - 1] };
+};
+
+/** The days of the composite up to `day`: "7–9 Dec", "30 Nov–2 Dec". */
+export function snowRangeLabel(day: string): string {
+	const days = snowDays(day);
+	const a = dm(days[days.length - 1]);
+	const b = dm(day);
+	return a.m === b.m ? `${a.d}–${b.d} ${b.m}` : `${a.d} ${a.m}–${b.d} ${b.m}`;
+}
+
+/** "today", "yesterday", "3 days ago": a UTC day relative to `now`'s UTC day. */
+export function daysAgoLabel(day: string, now: Date): string {
+	const n = Math.round((Date.parse(iso(now)) - Date.parse(day)) / 86_400_000);
+	return n <= 0 ? 'today' : n === 1 ? 'yesterday' : `${n} days ago`;
+}
+
+/** The place panel's line: "Seen clear 2 days ago, 8 Dec." and the like. */
+export function snowSeenLine(seen: SnowSeen, newest: string, now: Date): string {
+	if (seen.what === 'water') return 'Water: no snow cover is shown on water.';
+	if (!seen.day) return `Clouds or darkness hid the ground on all of ${snowRangeLabel(newest)}.`;
+	const { d, m } = dm(seen.day);
+	return `Seen clear ${daysAgoLabel(seen.day, now)}, ${d} ${m}.`;
 }

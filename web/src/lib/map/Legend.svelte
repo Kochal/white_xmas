@@ -18,7 +18,7 @@
 		pending?: boolean;
 		/** Snow-falling amount in mm water equivalent (forecast.snowfall / manifest.snowfall). */
 		snowfallMm?: number;
-		/** Snow now: satellite snow cover of `snowDay` (null: not available, undefined: loading). */
+		/** Snow now: the latest clear view up to `snowDay` (null: not available, undefined: loading). */
 		snowNow?: boolean;
 		snowDay?: string | null;
 	}
@@ -115,7 +115,7 @@
 				<li><span class="swatch cloud"></span> Cloud or no data</li>
 			</ul>
 			<p class="unit">
-				Seen from space on one day. Under cloud there may be snow.
+				The latest clear view from space, up to three days old. Under cloud there may be snow.
 				<a href={resolve('/methodology') + '#snow-now'}>About this map</a>
 			</p>
 			<ul class="keys">
