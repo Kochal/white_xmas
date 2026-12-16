@@ -20,6 +20,7 @@ on:
 permissions:
   contents: write # the forecast-<year> release
   actions: write # start pages.yml
+  issues: write # open an issue when the job fails
 
 concurrency:
   group: forecast
@@ -57,6 +58,16 @@ jobs:
       - name: Install
         if: steps.season.outputs.run == 'true'
         run: uv sync --locked
+
+      - name: Check ecCodes
+        if: steps.season.outputs.run == 'true'
+        # The GRIB decoder needs the ecCodes C library (the eccodeslib wheel in uv.lock). Fail
+        # here, before any download, with a clear message if it cannot be loaded.
+        run: |
+          uv run python -c "import eccodes; print('ecCodes', eccodes.codes_get_api_version())" || {
+            echo "::error::The ecCodes C library cannot be loaded: the forecast cannot decode GRIB. Check the eccodeslib dependency in pyproject.toml / uv.lock."
+            exit 1
+          }
 
       - name: Build the forecast layer
         if: steps.season.outputs.run == 'true'
@@ -107,3 +118,19 @@ jobs:
       - name: Redeploy the site
         if: steps.publish.outputs.changed == 'true' && vars.PAGES_ENABLED == 'true'
         run: gh workflow run pages.yml --repo "$GITHUB_REPOSITORY" --ref main
+
+      - name: Open an issue on failure
+        if: failure()
+        env:
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          # one open issue for all failures: a comment per failed run after the first
+          title="Forecast workflow failing"
+          n=$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --search "\"$title\" in:title" \
+                --json number --jq '.[0].number // empty')
+          body="The forecast job failed on $(date -u "+%F %H:%M") UTC: $RUN_URL. The site keeps the last published forecast until a run succeeds."
+          if [ -n "$n" ]; then
+            gh issue comment "$n" --repo "$GITHUB_REPOSITORY" --body "$body"
+          else
+            gh issue create --repo "$GITHUB_REPOSITORY" --title "$title" --body "$body"
+          fi
