@@ -16,6 +16,8 @@
 		members?: number;
 		snowfall?: boolean;
 		pending?: boolean;
+		/** pending past the day the forecast was due: the update is late */
+		late?: boolean;
 		/** Snow-falling amount in mm water equivalent (forecast.snowfall / manifest.snowfall). */
 		snowfallMm?: number;
 		/** Snow now: the latest clear view up to `snowDay` (null: not available, undefined: loading). */
@@ -33,6 +35,7 @@
 		members = 0,
 		snowfall = false,
 		pending = false,
+		late = false,
 		snowfallMm = undefined,
 		snowNow = false,
 		snowDay = undefined
@@ -164,7 +167,9 @@
 		</ul>
 	{:else if pending}
 		<p class="unit" data-testid="legend-pending">
-			No forecast yet: forecasts reach only 15 days ahead.
+			{late
+				? 'No forecast yet: the update is late.'
+				: 'No forecast yet: forecasts reach only 15 days ahead.'}
 		</p>
 	{:else}
 		<p class="unit">There's no map layer for this combination. Click a place to see its numbers.</p>

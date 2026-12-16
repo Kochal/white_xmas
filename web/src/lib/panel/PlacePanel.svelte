@@ -13,7 +13,7 @@
 	import { defaultThreshold, definitionText, thresholdById } from '#lib/data/manifest.ts';
 	import { plainDefinition, snowfallPhrase } from '#lib/format/plain.ts';
 	import type { Selection } from '#lib/map/layers.ts';
-	import { dayLabel, forecastSummary, leadNote, runLabel } from '#lib/data/forecast.ts';
+	import { dueText, forecastSummary, leadNote, runLabel } from '#lib/data/forecast.ts';
 	import DecadeBars from './DecadeBars.svelte';
 	import FutureRanges from './FutureRanges.svelte';
 	import YearStrip from './YearStrip.svelte';
@@ -221,7 +221,7 @@
 					<h3>Christmas {fc.season} forecast</h3>
 					{#if fc.available_from[definition.id]}
 						<p data-testid="forecast-depth">
-							{definition.label}: forecast from {dayLabel(fc.available_from[definition.id])}.
+							{definition.label}: forecast {dueText(fc.available_from[definition.id])}.
 						</p>
 					{:else if fcDepth && fcGlacier}
 						<p data-testid="forecast-depth">
@@ -245,7 +245,7 @@
 					{/if}
 					{#if fc.available_from.snowfall}
 						<p data-testid="forecast-snowfall">
-							Snow falling: forecast from {dayLabel(fc.available_from.snowfall)}.
+							Snow falling: forecast {dueText(fc.available_from.snowfall)}.
 							{#if sfNormal}
 								<span class="muted">
 									Usually {sfNormal.pct}% of years have {snowfallPhrase(sfNormal.mm)}.

@@ -3,7 +3,7 @@
 	import { beforeNavigate, goto } from '$app/navigation';
 	import { DATA_BASE, SITE_URL } from '#lib/config.ts';
 	import type { Layer, Manifest } from '#lib/data/manifest.ts';
-	import { dayLabel, leadNote, runLabel } from '#lib/data/forecast.ts';
+	import { dayLabel, isOverdue, leadNote, runLabel } from '#lib/data/forecast.ts';
 	import type { Place } from '#lib/data/places.ts';
 	import type { CellLookup, DataSource } from '#lib/data/source.ts';
 	import { getDataSource } from '#lib/data/client.ts';
@@ -155,7 +155,9 @@
 			selection.period === 'snowfall'
 				? 'snow falling on Dec 24–26'
 				: definition && rulePhrase(definition.id, definition.label);
-		return `The forecast for ${what} comes on ${dayLabel(from)}: forecasts reach only 15 days ahead.`;
+		return isOverdue(from)
+			? `The forecast for ${what} is late: it was due on ${dayLabel(from)} and comes with the next update.`
+			: `The forecast for ${what} comes on ${dayLabel(from)}: forecasts reach only 15 days ahead.`;
 	});
 	const fcNote = $derived.by(() => {
 		if (!forecast || selection.kind !== 'forecast' || fcPending) return '';
@@ -714,6 +716,7 @@
 				snowfall={selection.period === 'snowfall'}
 				{snowfallMm}
 				pending={!!fcPending}
+				late={!!fcPending && isOverdue(forecast?.available_from[fcRule] ?? '')}
 				{snowNow}
 				{snowDay}
 			/>
