@@ -226,6 +226,20 @@ export function forecastSummary(count: number, members: number): string {
 const DAY_MS = 86_400_000;
 
 /**
+ * True once the day a pending rule was due to come in range has passed: the forecast job has
+ * not published since, so the page says the forecast is late rather than due on a past date.
+ */
+export function isOverdue(from: string, now: Date = new Date()): boolean {
+	const due = Date.parse(`${from.slice(0, 10)}T00:00:00Z`);
+	return Number.isFinite(due) && now.getTime() >= due + DAY_MS;
+}
+
+/** "from 11 Dec", or "late: it was due on 11 Dec" once that day has passed. */
+export function dueText(from: string, now: Date = new Date()): string {
+	return isOverdue(from, now) ? `late: it was due on ${dayLabel(from)}` : `from ${dayLabel(from)}`;
+}
+
+/**
  * How much to trust the forecast, from how far ahead the run looks: "12–14 days ahead, …",
  * or, from the frozen Christmas Eve run on, "Final forecast, made on Christmas Eve."
  */

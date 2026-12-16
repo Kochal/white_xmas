@@ -4,6 +4,8 @@ import {
 	forecastAt,
 	dayLabel,
 	decodeForecastGrid,
+	dueText,
+	isOverdue,
 	forecastSummary,
 	leadNote,
 	loadForecast,
@@ -97,6 +99,16 @@ describe('parseForecast', () => {
 		expect(f.status).toBe('pending');
 		expect(f.layers).toEqual([]);
 		expect(f.available_from.christmas_day).toBe('2026-12-11');
+	});
+
+	it('calls a pending rule late once its due day has passed', () => {
+		expect(isOverdue('2026-12-11', new Date('2026-12-11T23:59:00Z'))).toBe(false);
+		expect(isOverdue('2026-12-11', new Date('2026-12-12T00:00:00Z'))).toBe(true);
+		expect(isOverdue('', new Date('2026-12-16T12:00:00Z'))).toBe(false);
+		expect(dueText('2026-12-11', new Date('2026-12-10T12:00:00Z'))).toBe('from 11 Dec');
+		expect(dueText('2026-12-11', new Date('2026-12-16T12:00:00Z'))).toBe(
+			'late: it was due on 11 Dec'
+		);
 	});
 
 	it('ignores anything that is not a wx-forecast-v1 document', () => {

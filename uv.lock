@@ -224,6 +224,31 @@ wheels = [
 ]
 
 [[package]]
+name = "eccodeslib"
+version = "2.50.2.38"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "eckitlib" },
+]
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/59/91/790e7499a1d1e2b72270f99bb2a896390ad1816c26589042c9e8560ded1c/eccodeslib-2.50.2.38-cp312-cp312-macosx_15_0_arm64.whl", hash = "sha256:f63955c92bd171249fafea8c9c5d45727edb935a7bd3dca980e8d14c25be1f74", size = 9060041, upload-time = "2026-12-15T09:19:25.283Z" },
+    { url = "https://files.pythonhosted.org/packages/25/6b/407503080671a56acf9a293771e06f208fd4fbb7def7ae1fc37753b81ef8/eccodeslib-2.50.2.38-cp312-cp312-macosx_15_0_x86_64.whl", hash = "sha256:0627f50691ef572e5aeac58955b9304d09aaa90be2fbd5b62175b3ee2a8a6518", size = 8837969, upload-time = "2026-12-15T09:54:24.015Z" },
+    { url = "https://files.pythonhosted.org/packages/af/d4/c58be82662b7051fe7c4e4692f7eec9f71ca7ec086855734fb8471f1d2b7/eccodeslib-2.50.2.38-cp312-cp312-manylinux_2_28_aarch64.whl", hash = "sha256:6c6c979ef02825d40e4f609a042d5172239c65dd07480c0160f7c65e2351ab84", size = 9106009, upload-time = "2026-12-15T09:03:55.049Z" },
+    { url = "https://files.pythonhosted.org/packages/f4/ae/e7827a6d6f0883f19888b94f0b85372a9f4ac44a9c572be37bb05918c5f0/eccodeslib-2.50.2.38-cp312-cp312-manylinux_2_28_x86_64.whl", hash = "sha256:551d21478dfb45fd411b573119d4fdda7046e96abc8bacf7deba1372fc31a93b", size = 9009845, upload-time = "2026-12-15T09:04:20.58Z" },
+]
+
+[[package]]
+name = "eckitlib"
+version = "2.5.1.38"
+source = { registry = "https://pypi.org/simple" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/2d/4b/303965ec2929030682140734371067b6c5e01594de37139e2da2ae739b43/eckitlib-2.5.1.38-cp312-cp312-macosx_15_0_arm64.whl", hash = "sha256:6c70fc6b151010c659baabc286c04f155a10fa3046ab6ea3c563e86ea9b4dcd2", size = 6570998, upload-time = "2026-12-15T09:19:30.431Z" },
+    { url = "https://files.pythonhosted.org/packages/c2/e6/39a1b09098b7293996af9c9182e5e6aadf0296621538722c43c0b934949d/eckitlib-2.5.1.38-cp312-cp312-macosx_15_0_x86_64.whl", hash = "sha256:3979f6223c3c81362e77816ba8f9b1164074216214f879f9c666ea72bdc95307", size = 6719956, upload-time = "2026-12-15T09:54:30.062Z" },
+    { url = "https://files.pythonhosted.org/packages/f9/a9/f849ab1e0cefaa71d459de5541b6483b861a3674102125196c5098364bf0/eckitlib-2.5.1.38-cp312-cp312-manylinux_2_28_aarch64.whl", hash = "sha256:c63546cc4027161508bb3f78cde9f92381152529eb889ef67e006d8841252528", size = 35236807, upload-time = "2026-12-15T09:04:01.566Z" },
+    { url = "https://files.pythonhosted.org/packages/1c/89/2a3e77d7b2f4196841a4950be5bffddf8d4c4a9f1ed7aa95fb3cec6e3eec/eckitlib-2.5.1.38-cp312-cp312-manylinux_2_28_x86_64.whl", hash = "sha256:b7620c301bb9febff5b53edbaf7b90de315be245a631ec49df2832efa5a2fd1f", size = 36698028, upload-time = "2026-12-15T09:04:29.425Z" },
+]
+
+[[package]]
 name = "ecmwf-datastores-client"
 version = "0.6.0"
 source = { registry = "https://pypi.org/simple" }
@@ -920,6 +945,7 @@ dependencies = [
     { name = "cdsapi" },
     { name = "dask" },
     { name = "eccodes" },
+    { name = "eccodeslib", marker = "sys_platform != 'win32'" },
     { name = "ecmwf-opendata" },
     { name = "netcdf4" },
     { name = "numpy" },
@@ -949,6 +975,7 @@ requires-dist = [
     { name = "cdsapi", specifier = ">=0.7.5" },
     { name = "dask", specifier = ">=2024.8" },
     { name = "eccodes", specifier = ">=2.50.1" },
+    { name = "eccodeslib", marker = "sys_platform != 'win32'", specifier = ">=2.50" },
     { name = "ecmwf-opendata", specifier = ">=0.3.35" },
     { name = "netcdf4", specifier = ">=1.7" },
     { name = "numpy", specifier = ">=2.0" },

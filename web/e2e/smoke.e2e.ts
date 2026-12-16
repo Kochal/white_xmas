@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 
 /** E2E_REAL=1: running against real pipeline output (static/data), not the fixtures. */
 const REAL = !!process.env.E2E_REAL;
@@ -455,9 +455,9 @@ test('forecast: on a model glacier the panel says so instead of 50 of 50 runs', 
 	await expect(fc.getByTestId('forecast-snowfall')).toContainText('of 50 runs');
 });
 
-test('forecast: before Christmas is in range it says when, with no numbers', async ({ page }) => {
-	test.skip(REAL, 'fixture forecast');
-	await page.route('**/forecast/forecast.json', (route) =>
+/** The forecast.json of 2 Dec: pending, Christmas Day due on 11 Dec, snowfall on 12 Dec. */
+const routePendingForecast = (page: Page) =>
+	page.route('**/forecast/forecast.json', (route) =>
 		route.fulfill({
 			json: {
 				format: 'wx-forecast-v1',
@@ -475,6 +475,11 @@ test('forecast: before Christmas is in range it says when, with no numbers', asy
 			}
 		})
 	);
+
+test('forecast: before Christmas is in range it says when, with no numbers', async ({ page }) => {
+	test.skip(REAL, 'fixture forecast');
+	await page.clock.setFixedTime(new Date('2026-12-05T12:00:00Z'));
+	await routePendingForecast(page);
 	await page.goto('/?layer=forecast&at=48.1374,11.5755&place=Munich');
 	await expect(page.getByTestId('forecast-pending')).toContainText('comes on 11 Dec');
 	const fc = page.getByTestId('place-panel').getByTestId('panel-forecast');
@@ -484,6 +489,22 @@ test('forecast: before Christmas is in range it says when, with no numbers', asy
 	await expect(fc.getByTestId('forecast-snowfall')).toContainText(
 		/forecast from 12 Dec\.\s+Usually \d+% of years have at least about 1 cm of fresh snow/
 	);
+});
+
+test('forecast: still pending after its due day, it says the forecast is late', async ({
+	page
+}) => {
+	test.skip(REAL, 'fixture forecast');
+	await page.clock.setFixedTime(new Date('2026-12-16T12:00:00Z'));
+	await routePendingForecast(page);
+	await page.goto('/?layer=forecast&at=48.1374,11.5755&place=Munich');
+	await expect(page.getByTestId('forecast-pending')).toContainText('is late: it was due on 11 Dec');
+	await expect(page.getByTestId('legend-pending')).toContainText('the update is late');
+	const fc = page.getByTestId('place-panel').getByTestId('panel-forecast');
+	await expect(fc.getByTestId('forecast-depth')).toContainText(
+		'forecast late: it was due on 11 Dec'
+	);
+	await expect(fc.getByTestId('forecast-snowfall')).toContainText('late: it was due on 12 Dec');
 });
 
 test('forecast: the normal keeps its own amount when forecast.json uses another', async ({
