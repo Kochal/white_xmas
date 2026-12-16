@@ -10,6 +10,8 @@ dependencies = [
     "cdsapi>=0.7.5",
     "dask>=2024.8",
     "eccodes>=2.50.1",
+    # the ecCodes C library: the Windows eccodes wheels bundle it, the Linux/macOS ones do not
+    "eccodeslib>=2.50; sys_platform != 'win32'",
     "ecmwf-opendata>=0.3.35",
     "netcdf4>=1.7",
     "numpy>=2.0",

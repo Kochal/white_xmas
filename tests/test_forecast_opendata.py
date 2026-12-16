@@ -10,6 +10,8 @@ import pytest
 from whitexmas.forecast import opendata
 from whitexmas.forecast.opendata import OpenData
 
+REAL_DECODE = opendata.decode  # the autouse fixture below replaces it
+
 RUN = datetime(2026, 12, 12, 0, tzinfo=UTC)
 INDEX = "\n".join(
     json.dumps(
@@ -110,3 +112,31 @@ def test_a_step_no_mirror_has_is_missing_without_a_patient_retry():
     od = OpenData(("aws", "google"), getter=full, quick_getter=quick)
     assert not od.has_step(RUN, 300)
     assert all(not patient for _, _, patient in calls)
+
+
+def test_decode_reads_a_real_grib2_message_with_the_eccodes_library():
+    # Not mocked: fails where the ecCodes C library is missing, as the forecast job did from
+    # 12 Dec 2026 (its first run that had to decode a GRIB file).
+    eccodes = pytest.importorskip("eccodes")
+    h = eccodes.codes_grib_new_from_samples("regular_ll_sfc_grib2")
+    try:
+        for k, v in {
+            "Ni": opendata.NX,
+            "Nj": opendata.NY,
+            "latitudeOfFirstGridPointInDegrees": 90.0,
+            "longitudeOfFirstGridPointInDegrees": 180.0,
+            "latitudeOfLastGridPointInDegrees": -90.0,
+            "longitudeOfLastGridPointInDegrees": 179.75,
+            "iDirectionIncrementInDegrees": 0.25,
+            "jDirectionIncrementInDegrees": 0.25,
+            "jScansPositively": 0,
+        }.items():
+            eccodes.codes_set(h, k, v)
+        # one column per 0.25° from 180°E: after the roll to -180, column i holds i
+        eccodes.codes_set_values(h, np.tile(np.arange(opendata.NX, dtype=float), opendata.NY))
+        message = eccodes.codes_get_message(h)
+    finally:
+        eccodes.codes_release(h)
+    vals = REAL_DECODE(message)
+    assert vals.shape == (opendata.NY, opendata.NX)
+    np.testing.assert_allclose(vals[-1], np.arange(opendata.NX), atol=0.5)
