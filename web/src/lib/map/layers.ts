@@ -32,7 +32,7 @@ export interface Option {
 }
 
 export const KIND_LABELS: Record<TabKind, string> = {
-	probability: 'Probability',
+	probability: 'Historical',
 	change: 'Change',
 	trend: 'Trend',
 	projection: 'Future',
@@ -44,7 +44,7 @@ export const KIND_LABELS: Record<TabKind, string> = {
 
 /** The two views under the Future tab (contract v1.2). */
 export const FUTURE_MODE_LABELS = {
-	projection: 'Probability',
+	projection: 'Projected chance',
 	projection_change: 'Change vs today'
 } as const;
 export type FutureMode = keyof typeof FUTURE_MODE_LABELS;
@@ -57,6 +57,9 @@ const KIND_ORDER: TabKind[] = [
 	'forecast',
 	'snow_now'
 ];
+
+/** The warming level the Future tab opens at, when the data has it (°C above pre-industrial). */
+export const DEFAULT_WARMING_LEVEL = 2;
 
 export const isFuture = (k: TabKind): k is FutureMode =>
 	k === 'projection' || k === 'projection_change';
@@ -283,7 +286,9 @@ export function normalizeSelection(m: Manifest, partial: Partial<Selection>): Se
 		const preferred =
 			kind === 'probability'
 				? opts.find((o) => m.windows.find((w) => w.id === o.value)?.kind === 'normal')
-				: undefined;
+				: isFuture(kind)
+					? opts.find((o) => Number(o.value) === DEFAULT_WARMING_LEVEL)
+					: undefined;
 		period = (preferred ?? opts[0])?.value ?? '';
 	}
 	return { definition, kind, period, threshold };

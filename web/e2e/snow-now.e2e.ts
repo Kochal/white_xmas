@@ -243,7 +243,7 @@ test('Snow now: opening the tab again after a failure tries again', async ({ pag
 	await expect(page.getByTestId('snow-now-unavailable')).toBeVisible();
 	up = true;
 	await openLayers(page);
-	await page.getByRole('radio', { name: 'Probability' }).check();
+	await page.getByRole('radio', { name: 'Historical' }).check();
 	await page.getByRole('radio', { name: 'Snow now' }).check();
 	await expect(page.getByLabel('Legend')).toContainText('Latest clear view, 1–3 Dec');
 });

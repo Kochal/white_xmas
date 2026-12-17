@@ -74,7 +74,7 @@ When ERA5-Land snowfall has been downloaded, `whitexmas export` adds
 - a layer `probability__snowfall__<window>` (`kind: "probability"`, `definition: "snowfall"`,
   `window` = the forecast's normal window, the default `threshold`): the share of years with at
   least `amount_mm_we` of snowfall on one of Dec 24–26 (UTC days). `snowfall` is not one of the
-  manifest's `definitions`, so the Probability tab never offers it; the Forecast tab uses it as the
+  manifest's `definitions`, so the Historical tab never offers it; the Forecast tab uses it as the
   normal of "Snow falling";
 - a manifest block `snowfall`: `{rule, amount_mm_we, window, layer, grid}`, where `grid` is
   `snowfall/normal_<window>.bin.gz` (format `wx-sfgrid-v1`): gzipped `uint8[ny][nx]` percent on the

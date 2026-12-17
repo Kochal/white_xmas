@@ -9,7 +9,9 @@ import {
 	normalizeSelection,
 	periodOptions,
 	resolveLayer,
-	warmingLevelNote
+	warmingLevelNote,
+	FUTURE_MODE_LABELS,
+	KIND_LABELS
 } from './layers';
 
 const layer = (o: Record<string, unknown>) => ({
@@ -185,6 +187,22 @@ describe('normalizeSelection + resolveLayer', () => {
 		const sel = normalizeSelection(manifest(false), { definition: 'nope', kind: 'projection' });
 		expect(sel.definition).toBe('christmas_day');
 		expect(sel.kind).toBe('probability');
+	});
+
+	it('opens the Future tab at +2 °C, and keeps another level that is picked', () => {
+		const m = manifest();
+		expect(normalizeSelection(m, { kind: 'projection' }).period).toBe('2');
+		expect(normalizeSelection(m, { kind: 'projection', period: 'nope' }).period).toBe('2');
+		expect(normalizeSelection(m, { kind: 'projection', period: '1.5' }).period).toBe('1.5');
+	});
+
+	it('names the tabs Historical and Future, and the Future views Projected chance and Change vs today', () => {
+		expect(KIND_LABELS.probability).toBe('Historical');
+		expect(KIND_LABELS.projection).toBe('Future');
+		expect(FUTURE_MODE_LABELS).toEqual({
+			projection: 'Projected chance',
+			projection_change: 'Change vs today'
+		});
 	});
 
 	it('resolves a projection layer by warming level', () => {
