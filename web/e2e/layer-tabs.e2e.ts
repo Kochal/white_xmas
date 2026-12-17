@@ -47,7 +47,7 @@ test('layer tabs are separate buttons, with a clear selected one', async ({ page
 	expect(boxes.filter((b) => b.bg === selected)).toHaveLength(1);
 
 	// keyboard: arrows move between the tabs as before
-	await page.getByRole('radio', { name: 'Probability' }).focus();
+	await page.getByRole('radio', { name: 'Historical' }).focus();
 	await page.keyboard.press('ArrowRight');
 	await expect(page.getByRole('radio', { name: 'Change' })).toBeChecked();
 	await expect(page).toHaveURL(/layer=change/);

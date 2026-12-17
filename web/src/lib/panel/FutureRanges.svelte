@@ -7,9 +7,11 @@
 		values: ProjectedProbability[];
 		baseline: number | null;
 		baselineLabel: string;
+		/** The warming level the map shows (or opens at), set apart in the list. */
+		current?: number;
 	}
 
-	let { levels, values, baseline, baselineLabel }: Props = $props();
+	let { levels, values, baseline, baselineLabel, current }: Props = $props();
 
 	const rows = $derived(
 		levels.map((lv, k) => ({ lv, v: values[k] })).filter((r) => r.v !== undefined)
@@ -27,7 +29,7 @@
 		</li>
 	{/if}
 	{#each rows as { lv, v } (lv.gwl)}
-		<li>
+		<li class:current={lv.gwl === current} aria-current={lv.gwl === current ? 'true' : undefined}>
 			<div class="label">
 				<strong>{lv.label} world</strong> <span class="muted">{lv.approx}</span>
 			</div>
@@ -46,6 +48,16 @@
 </ul>
 
 <style>
+	/* the level on the map (+2 °C by default): a calm frame, no new colour */
+	li.current {
+		margin: -6px -8px;
+		padding: 6px 8px;
+		border-radius: 6px;
+		background: var(--surface);
+	}
+	li.current .track {
+		background: var(--accent-soft);
+	}
 	.future {
 		list-style: none;
 		margin: 0;

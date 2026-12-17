@@ -57,7 +57,7 @@
 			</thead>
 			<tbody>
 				<tr>
-					<td>Probability, change and trend maps</td>
+					<td>Historical chance, change and trend maps</td>
 					<td>Cloud Optimized GeoTIFF (Float32, NaN for no data)</td>
 					<td>GIS analysis at the native 0.1° resolution</td>
 				</tr>

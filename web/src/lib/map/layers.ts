@@ -32,19 +32,19 @@ export interface Option {
 }
 
 export const KIND_LABELS: Record<TabKind, string> = {
-	probability: 'Probability',
+	probability: 'Historical',
 	change: 'Change',
 	trend: 'Trend',
 	projection: 'Future',
 	projection_change: 'Future',
-	forecast: 'Forecast',
-	forecast_normal: 'Forecast',
+	forecast: 'This Christmas',
+	forecast_normal: 'This Christmas',
 	snow_now: 'Snow now'
 };
 
 /** The two views under the Future tab (contract v1.2). */
 export const FUTURE_MODE_LABELS = {
-	projection: 'Probability',
+	projection: 'Projected chance',
 	projection_change: 'Change vs today'
 } as const;
 export type FutureMode = keyof typeof FUTURE_MODE_LABELS;
@@ -58,18 +58,21 @@ const KIND_ORDER: TabKind[] = [
 	'snow_now'
 ];
 
+/** The warming level the Future tab opens at, when the data has it (°C above pre-industrial). */
+export const DEFAULT_WARMING_LEVEL = 2;
+
 export const isFuture = (k: TabKind): k is FutureMode =>
 	k === 'projection' || k === 'projection_change';
 
 /**
- * The two views under the Forecast tab (contract v1.7): this year's forecast and the
+ * The two views under the This Christmas tab (contract v1.7): this year's forecast and the
  * 1996–2025 normal of the same rule and threshold, to compare with the usual odds.
  */
 export type ForecastMode = 'forecast' | 'forecast_normal';
 export const isForecast = (k: TabKind): k is ForecastMode =>
 	k === 'forecast' || k === 'forecast_normal';
 
-/** Forecast variables (the Forecast tab's "period"). */
+/** Forecast variables (the This Christmas tab's "period"). */
 export const FORECAST_VARIABLE_LABELS = {
 	depth: 'Snow on the ground',
 	snowfall: 'Snow falling'
@@ -127,7 +130,7 @@ export function futureModes(m: Manifest, definition?: string, threshold?: string
 
 /**
  * Whether a threshold has any map layer for a definition (raw: Snow on Christmas Day only).
- * Forecast layers count only under the Forecast tab, and only there.
+ * Forecast layers count only under the This Christmas tab, and only there.
  */
 export function thresholdHasLayers(
 	m: Manifest,
@@ -283,7 +286,9 @@ export function normalizeSelection(m: Manifest, partial: Partial<Selection>): Se
 		const preferred =
 			kind === 'probability'
 				? opts.find((o) => m.windows.find((w) => w.id === o.value)?.kind === 'normal')
-				: undefined;
+				: isFuture(kind)
+					? opts.find((o) => Number(o.value) === DEFAULT_WARMING_LEVEL)
+					: undefined;
 		period = (preferred ?? opts[0])?.value ?? '';
 	}
 	return { definition, kind, period, threshold };

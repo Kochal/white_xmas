@@ -2,7 +2,7 @@
  * The Christmas forecast (contract v1.7, optional): `forecast/forecast.json`, its PMTiles and
  * the member-count grid `forecast/grid.bin.gz`. The pipeline refreshes them daily from the
  * newest ECMWF ensemble run; the rest of the web data does not change. Without the file the
- * site simply has no Forecast tab.
+ * site simply has no This Christmas tab.
  */
 import { maybeGunzip } from './points';
 
