@@ -490,7 +490,9 @@ const routePendingForecast = (page: Page) =>
 		})
 	);
 
-test('forecast: before Christmas is in range it says when, with the usual odds big', async ({ page }) => {
+test('forecast: before Christmas is in range it says when, with the usual odds big', async ({
+	page
+}) => {
 	test.skip(REAL, 'fixture forecast');
 	await page.clock.setFixedTime(new Date('2026-12-05T12:00:00Z'));
 	await routePendingForecast(page);
