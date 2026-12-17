@@ -150,18 +150,25 @@ test('Future is offered only for definitions with projections, and the tabs foll
 	await page.goto('/?def=all_three_days');
 	const layersToggle = page.getByRole('button', { name: 'Map layers' });
 	if (await layersToggle.isVisible()) await layersToggle.click();
-	await expect(page.getByRole('radio', { name: 'Probability' })).toBeChecked();
+	await expect(page.getByRole('radio', { name: 'Historical' })).toBeChecked();
 	await expect(page.getByRole('radio', { name: 'Future' })).toHaveCount(0);
 
 	await page.getByLabel('Definition').selectOption('christmas_day');
 	await page.getByRole('radio', { name: 'Future' }).check();
 	await expect(page).toHaveURL(/layer=projection/);
 	await expect(page.getByRole('radio', { name: 'Future' })).toBeChecked();
+	// the Future tab opens at +2 °C; another level picked is kept
+	await expect(page.getByLabel('Warming')).toHaveValue('2');
+	await expect(page).toHaveURL(/period=2(&|$)/);
+	await expect(page.getByRole('radio', { name: 'Projected chance' })).toBeChecked();
+	await page.getByLabel('Warming').selectOption('1.5');
+	await page.getByRole('radio', { name: 'Change vs today' }).check();
+	await expect(page.getByLabel('Warming')).toHaveValue('1.5');
 
 	// back to a definition without projections: the map falls back, and so do the tabs
 	await page.getByLabel('Definition').selectOption('any_day');
 	await expect(page).toHaveURL(/layer=probability/);
-	await expect(page.getByRole('radio', { name: 'Probability' })).toBeChecked();
+	await expect(page.getByRole('radio', { name: 'Historical' })).toBeChecked();
 	await expect(page.getByRole('radio', { name: 'Future' })).toHaveCount(0);
 });
 
@@ -404,14 +411,19 @@ test('Use my location: a denied permission shows a short message, no dialog', as
 	expect(dialogs).toBe(0);
 });
 
-test('forecast: the Forecast tab shows member counts next to the usual odds', async ({ page }) => {
+test('forecast: the panel leads with the forecast beside the usual odds', async ({ page }) => {
 	test.skip(REAL, 'fixture forecast');
 	await page.goto('/?layer=forecast&period=depth&at=48.1374,11.5755&place=Munich');
 	await expect(page.getByTestId('forecast-note')).toContainText('Forecast of 12 Dec');
 	const fc = page.getByTestId('place-panel').getByTestId('panel-forecast');
-	await expect(fc.getByTestId('forecast-depth')).toContainText(/\d+ of 50 runs \(\d+%\)/);
-	await expect(fc.getByTestId('forecast-depth')).toContainText(/Usually \d+%/);
-	await expect(fc.getByTestId('forecast-snowfall')).toContainText(/Snow falling: \d+ of 50 runs/);
+	await expect(fc.getByTestId('forecast-depth')).toContainText(
+		/^\s*(<1|>99|\d+)%\s+chance of snow on the ground\.\s+Historically (<1|>99|\d+)% chance\./
+	);
+	await expect(fc.getByTestId('forecast-snowfall')).toContainText(
+		/^\s*(<1|>99|\d+)%\s+chance of fresh snow falling Dec 24–26\.\s+Historically (<1|>99|\d+)%\./
+	);
+	await expect(fc.getByTestId('forecast-run')).toContainText('ECMWF forecast of 12 Dec');
+	await expect(fc).not.toContainText(/NaN|of 50 runs/);
 	// the normal of the same rule and threshold, one click away
 	const layersToggle = page.getByRole('button', { name: 'Map layers' });
 	if (await layersToggle.isVisible()) await layersToggle.click();
@@ -434,7 +446,7 @@ test('forecast: snow falling sits next to its ERA5-Land normal', async ({ page }
 	test.skip(REAL, 'fixture snowfall normal');
 	await page.goto('/?layer=forecast&period=snowfall&at=48.1374,11.5755&place=Munich');
 	const fc = page.getByTestId('place-panel').getByTestId('panel-forecast');
-	await expect(fc.getByTestId('forecast-snowfall')).toContainText(/Usually \d+%\./);
+	await expect(fc.getByTestId('forecast-snowfall')).toContainText(/Historically \d+%\./);
 	await expect(fc).not.toContainText(/water equivalent|UTC|ERA5/);
 	const layersToggle = page.getByRole('button', { name: 'Map layers' });
 	if (await layersToggle.isVisible()) await layersToggle.click();
@@ -444,15 +456,17 @@ test('forecast: snow falling sits next to its ERA5-Land normal', async ({ page }
 	await expect(page.getByLabel('Legend')).toContainText('about 1 cm of fresh snow');
 });
 
-test('forecast: on a model glacier the panel says so instead of 50 of 50 runs', async ({
+test('forecast: on a model glacier the panel shows the usual odds instead of >99%', async ({
 	page
 }) => {
 	test.skip(REAL, 'fixture forecast');
 	await page.goto('/?layer=forecast&period=depth&at=46.5000,8.0000&place=Aletsch');
 	const fc = page.getByTestId('place-panel').getByTestId('panel-forecast');
-	await expect(fc.getByTestId('forecast-depth')).toContainText('Glacier in the forecast model');
-	await expect(fc.getByTestId('forecast-depth')).not.toContainText('of 50 runs');
-	await expect(fc.getByTestId('forecast-snowfall')).toContainText('of 50 runs');
+	await expect(fc.getByTestId('forecast-depth')).toContainText(
+		/chance of snow on the ground, historically \(1996–2025\)/
+	);
+	await expect(fc).toContainText('Glacier in the forecast model');
+	await expect(fc.getByTestId('forecast-snowfall')).toContainText('Historically');
 });
 
 /** The forecast.json of 2 Dec: pending, Christmas Day due on 11 Dec, snowfall on 12 Dec. */
@@ -476,19 +490,23 @@ const routePendingForecast = (page: Page) =>
 		})
 	);
 
-test('forecast: before Christmas is in range it says when, with no numbers', async ({ page }) => {
+test('forecast: before Christmas is in range it says when, with the usual odds big', async ({ page }) => {
 	test.skip(REAL, 'fixture forecast');
 	await page.clock.setFixedTime(new Date('2026-12-05T12:00:00Z'));
 	await routePendingForecast(page);
 	await page.goto('/?layer=forecast&at=48.1374,11.5755&place=Munich');
 	await expect(page.getByTestId('forecast-pending')).toContainText('comes on 11 Dec');
 	const fc = page.getByTestId('place-panel').getByTestId('panel-forecast');
-	await expect(fc).toContainText('forecast from 11 Dec');
-	await expect(fc).not.toContainText(/of 50 runs/);
-	// the snow-falling normal is there before the forecast is
-	await expect(fc.getByTestId('forecast-snowfall')).toContainText(
-		/forecast from 12 Dec\.\s+Usually \d+% of years have at least about 1 cm of fresh snow/
+	// the usual odds take the big numbers, with a line on when the forecast comes
+	await expect(fc.getByTestId('forecast-depth')).toContainText(
+		/^\s*(<1|>99|\d+)%\s+chance of snow on the ground, historically \(1996–2025\)/
 	);
+	await expect(fc).toContainText('The forecast comes on 11 Dec');
+	await expect(fc.getByTestId('forecast-snowfall')).toContainText(
+		/^\s*(<1|>99|\d+)%\s+chance of fresh snow falling Dec 24–26, historically/
+	);
+	await expect(fc).toContainText('The forecast comes on 12 Dec');
+	await expect(fc).not.toContainText(/NaN|forecast of 2 Dec/);
 });
 
 test('forecast: still pending after its due day, it says the forecast is late', async ({
@@ -501,10 +519,9 @@ test('forecast: still pending after its due day, it says the forecast is late', 
 	await expect(page.getByTestId('forecast-pending')).toContainText('is late: it was due on 11 Dec');
 	await expect(page.getByTestId('legend-pending')).toContainText('the update is late');
 	const fc = page.getByTestId('place-panel').getByTestId('panel-forecast');
-	await expect(fc.getByTestId('forecast-depth')).toContainText(
-		'forecast late: it was due on 11 Dec'
-	);
-	await expect(fc.getByTestId('forecast-snowfall')).toContainText('late: it was due on 12 Dec');
+	await expect(fc).toContainText('The forecast is late: it was due on 11 Dec.');
+	await expect(fc).toContainText('The forecast is late: it was due on 12 Dec.');
+	await expect(fc.getByTestId('forecast-depth')).toContainText('historically');
 });
 
 test('forecast: the normal keeps its own amount when forecast.json uses another', async ({
@@ -519,8 +536,9 @@ test('forecast: the normal keeps its own amount when forecast.json uses another'
 	});
 	await page.goto('/?layer=forecast&period=snowfall&at=48.1374,11.5755&place=Munich');
 	const snow = page.getByTestId('place-panel').getByTestId('forecast-snowfall');
-	await expect(snow).toContainText(/show a little fresh snow on Dec 24, 25 or 26/);
-	await expect(snow).toContainText(/Usually \d+% \(counted with a slightly different amount\)/);
+	await expect(snow).toContainText(
+		/Historically \d+% \(counted with a slightly different amount\)/
+	);
 });
 
 test('forecast: without forecast.json there is no Forecast tab', async ({ page }) => {

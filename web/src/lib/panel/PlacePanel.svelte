@@ -11,9 +11,10 @@
 	import { formatPct, formatPp, frequencyLine, latLonLabel } from '#lib/format/format.ts';
 	import { resolve } from '$app/paths';
 	import { defaultThreshold, definitionText, thresholdById } from '#lib/data/manifest.ts';
-	import { plainDefinition, snowfallPhrase } from '#lib/format/plain.ts';
-	import type { Selection } from '#lib/map/layers.ts';
-	import { dueText, forecastSummary, leadNote, runLabel } from '#lib/data/forecast.ts';
+	import { plainDefinition } from '#lib/format/plain.ts';
+	import { DEFAULT_WARMING_LEVEL, isFuture, type Selection } from '#lib/map/layers.ts';
+	import { leadNote } from '#lib/data/forecast.ts';
+	import { headlines, runLine } from './headlines.ts';
 	import DecadeBars from './DecadeBars.svelte';
 	import FutureRanges from './FutureRanges.svelte';
 	import YearStrip from './YearStrip.svelte';
@@ -106,7 +107,6 @@
 
 	/** Christmas forecast (contract v1.7): member counts here, next to the usual odds. */
 	const fc = $derived(manifest.forecast ?? null);
-	const fcMembers = $derived(fc?.run.members ?? 0);
 	const fcCount = (d: string, t: string | null) =>
 		lookup?.forecast?.find((b) => b.definition === d && b.threshold === t) ?? null;
 	const fcDepth = $derived(fcCount(definition.id, threshold.id));
@@ -126,6 +126,23 @@
 	const fcNormalWin = $derived(win(fc?.normal_window) ?? nowWin);
 	const fcNormal = $derived(
 		history && fcNormalWin ? probability(strip, fcNormalWin.start, fcNormalWin.end) : null
+	);
+
+	/** The two headlines at the top: the forecast, or the normal when there is none here. */
+	const hl = $derived(
+		headlines({
+			forecast: fc,
+			rule: definition.id,
+			depth: fcDepth,
+			snowfall: fcSnow,
+			glacier: fcGlacier,
+			depthNormal: fcNormal?.p ?? null,
+			snowfallNormal: sfNormal?.pct ?? null
+		})
+	);
+	/** The forecast and the bundle's snowfall normal use different amounts until a new release. */
+	const sfOtherAmount = $derived(
+		!!sfNormal && !!fc?.snowfall && sfNormal.mm !== fc.snowfall.amount_mm_we
 	);
 
 	const title = $derived(
@@ -174,6 +191,63 @@
 					: 'There is no data for this location in the current dataset.'}
 			</p>
 		{:else if lookup && history && head}
+			{#if hl.depth || hl.snowfall}
+				<section class="box lead" data-testid="panel-forecast">
+					<h3>
+						{fc && (hl.depth?.forecast || hl.snowfall?.forecast)
+							? `Christmas ${fc.season} forecast`
+							: 'Chance of snow at Christmas'}
+					</h3>
+					<!-- read out when the place or rule changes -->
+					<div aria-live="polite">
+						{#if hl.depth}
+							<div class="hl" data-testid="forecast-depth">
+								<span class="hl-num">{hl.depth.big}</span>
+								<p>
+									{#if hl.depth.forecast}
+										chance of snow on the ground.
+										{#if hl.depth.normal}<span class="muted">
+												Historically {hl.depth.normal} chance.
+											</span>{/if}
+									{:else}
+										chance of snow on the ground, historically ({fcNormalWin?.label}).
+									{/if}
+								</p>
+							</div>
+							{#if hl.depth.why && hl.depth.why !== hl.snowfall?.why}
+								<p class="muted small why">{hl.depth.why}</p>
+							{/if}
+						{/if}
+						{#if hl.snowfall}
+							<div class="hl" data-testid="forecast-snowfall">
+								<span class="hl-num">{hl.snowfall.big}</span>
+								<p>
+									{#if hl.snowfall.forecast}
+										chance of fresh snow falling Dec 24–26.
+										{#if hl.snowfall.normal}<span class="muted">
+												Historically {hl.snowfall.normal}{sfOtherAmount
+													? ' (counted with a slightly different amount)'
+													: ''}.
+											</span>{/if}
+									{:else}
+										chance of fresh snow falling Dec 24–26, historically ({sfNormal?.window}).
+									{/if}
+								</p>
+							</div>
+							{#if hl.snowfall.why}
+								<p class="muted small why">{hl.snowfall.why}</p>
+							{/if}
+						{/if}
+					</div>
+					{#if fc && fc.status === 'ok' && (hl.depth?.forecast || hl.snowfall?.forecast)}
+						<p class="muted small run" data-testid="forecast-run">
+							{runLine(fc)}{lookup.forecastMoved ? ', nearest land in the forecast' : ''}.
+							{leadNote(fc, selection.period === 'snowfall' ? 'snowfall' : definition.id)}
+						</p>
+					{/if}
+				</section>
+			{/if}
+
 			<section class="box headline">
 				<h3>Chance of a white Christmas</h3>
 				<!-- read out when the place or rule changes: the number and its line, not the menu -->
@@ -215,69 +289,6 @@
 					</p>
 				{/if}
 			</section>
-
-			{#if fc}
-				<section class="box forecast" data-testid="panel-forecast">
-					<h3>Christmas {fc.season} forecast</h3>
-					{#if fc.available_from[definition.id]}
-						<p data-testid="forecast-depth">
-							{definition.label}: forecast {dueText(fc.available_from[definition.id])}.
-						</p>
-					{:else if fcDepth && fcGlacier}
-						<p data-testid="forecast-depth">
-							Glacier in the forecast model: snow lies here all year, so the forecast says nothing
-							about Christmas.
-						</p>
-					{:else if fcDepth && fcDepth.count !== null}
-						<p data-testid="forecast-depth">
-							<strong>{forecastSummary(fcDepth.count, fcMembers)}</strong>
-							show snow on the ground {depthLabel}{lookup?.forecastMoved
-								? ' (nearest land in the forecast)'
-								: ''}.
-							{#if fcNormal && fcNormal.p !== null}
-								<span class="muted">Usually {formatPct(fcNormal.p)}.</span>
-							{/if}
-						</p>
-					{:else if fcDepth}
-						<p data-testid="forecast-depth">
-							No forecast here: the forecast model sees only sea around this place.
-						</p>
-					{/if}
-					{#if fc.available_from.snowfall}
-						<p data-testid="forecast-snowfall">
-							Snow falling: forecast {dueText(fc.available_from.snowfall)}.
-							{#if sfNormal}
-								<span class="muted">
-									Usually {sfNormal.pct}% of years have {snowfallPhrase(sfNormal.mm)}.
-								</span>
-							{/if}
-						</p>
-					{:else if fcSnow && fcSnow.count !== null}
-						<p data-testid="forecast-snowfall">
-							Snow falling: <strong>{forecastSummary(fcSnow.count, fcMembers)}</strong>
-							show {snowfallPhrase(fc.snowfall?.amount_mm_we)}{lookup?.forecastMoved
-								? ' (nearest land in the forecast)'
-								: ''}.
-							{#if sfNormal && sfNormal.mm === (fc.snowfall?.amount_mm_we ?? 2)}
-								<span class="muted">Usually {sfNormal.pct}%.</span>
-							{:else if sfNormal}
-								<!-- the forecast and the bundle's normal use different amounts until a new release -->
-								<span class="muted">
-									Usually {sfNormal.pct}% (counted with a slightly different amount).
-								</span>
-							{/if}
-						</p>
-					{/if}
-					<p class="muted small">
-						{#if fc.status === 'ok'}{runLabel(fc)}.{/if}
-						It comes from a weather forecast model, so it can differ from the history below.
-						{#if fc.status === 'ok'}{leadNote(
-								fc,
-								selection.period === 'snowfall' ? 'snowfall' : definition.id
-							)}{/if}
-					</p>
-				</section>
-			{/if}
 
 			<section class="box">
 				<h3>Every Christmas since {strip[0]?.year}</h3>
@@ -345,6 +356,7 @@
 						levels={manifest.projections.warming_levels}
 						values={lookup.projection}
 						{baseline}
+						current={isFuture(selection.kind) ? Number(selection.period) : DEFAULT_WARMING_LEVEL}
 						baselineLabel={nowWin?.label ?? ''}
 					/>
 					<p class="muted small">
@@ -478,6 +490,33 @@
 		font-size: 1.25rem;
 		font-weight: 600;
 		letter-spacing: 0;
+	}
+	/* the headlines: big numbers, the sentence small beside them */
+	.hl {
+		display: flex;
+		align-items: center;
+		gap: 12px;
+		margin: 6px 0;
+	}
+	.hl-num {
+		flex: none;
+		min-width: 3.2ch;
+		font-size: 2.6rem;
+		font-weight: 700;
+		line-height: 1;
+		letter-spacing: -0.02em;
+		font-variant-numeric: tabular-nums;
+	}
+	.box .hl p {
+		margin: 0;
+		font-size: 0.95rem;
+		line-height: 1.35;
+	}
+	.box .why {
+		margin: -2px 0 8px;
+	}
+	.box .run {
+		margin-top: 8px;
 	}
 	.def select {
 		width: 100%;

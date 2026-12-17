@@ -11,8 +11,8 @@ test('the place panel: titled boxes in order, the number never alone', async ({ 
 	// each part is a box with a title, styled like the forecast box
 	const boxes = panel.locator('section.box');
 	await expect(boxes.locator('> h3')).toHaveText([
+		/^(Christmas \d{4} forecast|Chance of snow at Christmas)$/,
 		'Chance of a white Christmas',
-		/^Christmas \d{4} forecast$/,
 		/^Every Christmas since \d{4}$/,
 		'How the chance of snow has changed over time',
 		'White Christmas in a warmer world'
@@ -22,7 +22,7 @@ test('the place panel: titled boxes in order, the number never alone', async ({ 
 	expect(bg[0]).not.toBe('rgba(0, 0, 0, 0)');
 
 	// the big number says what it is: a chance, then how often in plain words
-	const top = boxes.first();
+	const top = boxes.nth(1);
 	await expect(top).toContainText(/\d+% chance/);
 	await expect(top).toContainText(
 		/Snow on Christmas Day: (about \d+ in 10 years|never|rarely.*|almost every year|every year) \(\d+ of \d+ years, \d{4}–\d{4}\)/
@@ -51,4 +51,45 @@ test('the place panel: titled boxes in order, the number never alone', async ({ 
 	await expect(panel.getByRole('heading', { name: 'In a warmer world', exact: true })).toHaveCount(
 		0
 	);
+});
+
+test('the place panel starts with the forecast in two headlines with big numbers', async ({
+	page
+}) => {
+	test.skip(!!process.env.E2E_REAL, 'fixture forecast');
+	await page.goto(MUNICH);
+	const lead = page.getByTestId('place-panel').locator('section.box').first();
+	await expect(lead).toHaveAttribute('data-testid', 'panel-forecast');
+	const depth = lead.getByTestId('forecast-depth');
+	const snow = lead.getByTestId('forecast-snowfall');
+	await expect(depth).toContainText(/chance of snow on the ground\. Historically \d+% chance\./);
+	await expect(snow).toContainText(/chance of fresh snow falling Dec 24–26\. Historically \d+%\./);
+	await expect(lead.getByTestId('forecast-run')).toContainText(/ECMWF forecast of \d+ Dec/);
+	// the number is large, the sentence small beside it
+	for (const row of [depth, snow]) {
+		const num = row.locator('.hl-num');
+		await expect(num).toHaveText(/^(<1|>99|\d+)%$/);
+		const big = await num.evaluate((e) => parseFloat(getComputedStyle(e).fontSize));
+		const small = await row.locator('p').evaluate((e) => parseFloat(getComputedStyle(e).fontSize));
+		expect(big).toBeGreaterThan(2 * small);
+	}
+	// the warmer-world list marks +2 °C, the level the Future tab opens at
+	await expect(page.getByTestId('place-panel').locator('li[aria-current="true"]')).toContainText(
+		'+2 °C world'
+	);
+});
+
+test('the place panel shows the usual odds big when there is no forecast', async ({ page }) => {
+	await page.route('**/forecast/forecast.json', (route) =>
+		route.fulfill({ status: 404, body: '' })
+	);
+	await page.goto(MUNICH);
+	const lead = page.getByTestId('place-panel').locator('section.box').first();
+	await expect(lead.locator('> h3')).toHaveText('Chance of snow at Christmas');
+	await expect(lead.getByTestId('forecast-depth')).toContainText(
+		/^\s*(<1|>99|\d+)%\s+chance of snow on the ground, historically \(1996–2025\)/
+	);
+	await expect(lead).toContainText('The Christmas forecast is not published yet.');
+	await expect(lead).not.toContainText(/NaN|undefined/);
+	await expect(lead.getByTestId('forecast-run')).toHaveCount(0);
 });
