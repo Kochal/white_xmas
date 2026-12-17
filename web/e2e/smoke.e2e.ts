@@ -543,11 +543,11 @@ test('forecast: the normal keeps its own amount when forecast.json uses another'
 	);
 });
 
-test('forecast: without forecast.json there is no Forecast tab', async ({ page }) => {
+test('forecast: without forecast.json there is no This Christmas tab', async ({ page }) => {
 	await page.route('**/forecast/forecast.json', (route) =>
 		route.fulfill({ status: 404, body: '' })
 	);
 	await page.goto('/?layer=forecast');
 	await expect(page.locator('.maplibregl-canvas')).toBeVisible({ timeout: 20_000 });
-	await expect(page.getByRole('radio', { name: 'Forecast' })).toHaveCount(0);
+	await expect(page.getByRole('radio', { name: 'This Christmas' })).toHaveCount(0);
 });

@@ -219,7 +219,7 @@
 							{/if}
 						{/if}
 						{#if hl.snowfall}
-							<div class="hl" data-testid="forecast-snowfall">
+							<div class="hl" class:sep={!!hl.depth} data-testid="forecast-snowfall">
 								<span class="hl-num">{hl.snowfall.big}</span>
 								<p>
 									{#if hl.snowfall.forecast}
@@ -476,18 +476,20 @@
 		margin: 14px 0 6px;
 		font-size: 0.74rem;
 	}
+	/* the historical chance: smaller than the forecast headlines above, so it does not read as
+	   this year's chance */
 	.big {
 		display: flex;
 		align-items: baseline;
-		gap: 8px;
-		font-size: 2.6rem;
+		gap: 6px;
+		font-size: 1.7rem;
 		font-weight: 700;
 		line-height: 1.05;
 		letter-spacing: -0.02em;
 		font-variant-numeric: tabular-nums;
 	}
 	.big-unit {
-		font-size: 1.25rem;
+		font-size: 1rem;
 		font-weight: 600;
 		letter-spacing: 0;
 	}
@@ -506,6 +508,12 @@
 		line-height: 1;
 		letter-spacing: -0.02em;
 		font-variant-numeric: tabular-nums;
+	}
+	/* snow on the ground and snow falling: apart, with a thin line between */
+	.hl.sep {
+		margin-top: 14px;
+		padding-top: 14px;
+		border-top: 1px solid var(--line);
 	}
 	.box .hl p {
 		margin: 0;

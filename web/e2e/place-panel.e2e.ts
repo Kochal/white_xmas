@@ -73,6 +73,17 @@ test('the place panel starts with the forecast in two headlines with big numbers
 		const small = await row.locator('p').evaluate((e) => parseFloat(getComputedStyle(e).fontSize));
 		expect(big).toBeGreaterThan(2 * small);
 	}
+	// a thin line between snow on the ground and snow falling
+	const line = await snow.evaluate((e) => getComputedStyle(e).borderTopStyle);
+	expect(line).toBe('solid');
+	// the historical number below is clearly smaller than the forecast numbers
+	const fcSize = await depth
+		.locator('.hl-num')
+		.evaluate((e) => parseFloat(getComputedStyle(e).fontSize));
+	const histSize = await page
+		.getByTestId('headline')
+		.evaluate((e) => parseFloat(getComputedStyle(e).fontSize));
+	expect(histSize).toBeLessThan(0.75 * fcSize);
 	// the warmer-world list marks +2 °C, the level the Future tab opens at
 	await expect(page.getByTestId('place-panel').locator('li[aria-current="true"]')).toContainText(
 		'+2 °C world'

@@ -208,7 +208,7 @@ off on Snow now: that tab shows what satellites saw, not a chance.
 
 ## Christmas forecast
 
-From about 11 December the map has a **Forecast** tab for this year's Christmas. It comes from
+From about 11 December the map has a **This Christmas** tab with the forecast for this year's Christmas. It comes from
 the ensemble forecast of the European Centre for Medium-Range Weather Forecasts (ECMWF IFS ENS,
 [open data](https://www.ecmwf.int/en/forecasts/datasets/open-data), CC BY 4.0): 50 runs of the
 same model from slightly different starting points, on a grid of about 25 km, reaching 15
@@ -267,7 +267,7 @@ days ahead. It is refreshed with every new run, twice a day.
   - Snow on Christmas Day: from the run of 11 December, 00 UTC.
   - The three-day rules and Snow falling: from the run of 12 December, 00 UTC.
 
-  A run is online about 9 hours after its start time. Until then the Forecast tab says on which
+  A run is online about 9 hours after its start time. Until then the This Christmas tab says on which
   day the forecast arrives and shows no numbers. After that it is updated twice a day. The run of
   24 December, 00 UTC is the last one that covers all three days from their start, so from
   Christmas Eve on the site keeps that run and calls it the final forecast.

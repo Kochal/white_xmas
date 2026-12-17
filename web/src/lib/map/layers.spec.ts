@@ -196,9 +196,11 @@ describe('normalizeSelection + resolveLayer', () => {
 		expect(normalizeSelection(m, { kind: 'projection', period: '1.5' }).period).toBe('1.5');
 	});
 
-	it('names the tabs Historical and Future, and the Future views Projected chance and Change vs today', () => {
+	it('names the tabs Historical, Future and This Christmas, and the Future views Projected chance and Change vs today', () => {
 		expect(KIND_LABELS.probability).toBe('Historical');
 		expect(KIND_LABELS.projection).toBe('Future');
+		expect(KIND_LABELS.forecast).toBe('This Christmas');
+		expect(KIND_LABELS.forecast_normal).toBe('This Christmas');
 		expect(FUTURE_MODE_LABELS).toEqual({
 			projection: 'Projected chance',
 			projection_change: 'Change vs today'
@@ -354,11 +356,11 @@ describe('forecast (contract v1.7)', () => {
 		});
 	}
 
-	it('has no Forecast tab without a forecast', () => {
+	it('has no This Christmas tab without a forecast', () => {
 		expect(availableKinds(withForecast(manifest(), null))).not.toContain('forecast');
 	});
 
-	it('offers the Forecast tab, with snow on the ground and snow falling', () => {
+	it('offers the This Christmas tab, with snow on the ground and snow falling', () => {
 		const m = withForecast(manifest(), forecast('ok'));
 		expect(availableKinds(m)).toContain('forecast');
 		expect(periodOptions(m, 'forecast', 'christmas_day').map((o) => o.value)).toEqual([
@@ -401,7 +403,7 @@ describe('forecast (contract v1.7)', () => {
 		]);
 	});
 
-	it('keeps the Forecast tab while it is pending, with no layer to draw', () => {
+	it('keeps the This Christmas tab while it is pending, with no layer to draw', () => {
 		const m = withForecast(manifest(), forecast('pending'));
 		const sel = normalizeSelection(m, { kind: 'forecast' });
 		expect(sel.kind).toBe('forecast');

@@ -19,12 +19,12 @@ npm run dev        # http://localhost:$PANE_PORT (or 5173), using the fixtures
 
 ## Data
 
-| Where                          | Used by                      | How                                                                                                 |
-| ------------------------------ | ---------------------------- | --------------------------------------------------------------------------------------------------- |
-| `fixtures/data/` (git-ignored) | `npm run dev`, tests         | `npm run fixtures`; the dev server serves it at `<base>/__fixtures/data/`                           |
-| `static/data/` (git-ignored)   | a local build with real data | `whitexmas export --web-out web/static/data` (pipeline); adapter-static copies it into `build/data` |
-| `build/data/` on GitHub Pages  | production                   | `pages.yml` unpacks the release bundle `whitexmas-web-data-<version>.tar.gz` there                  |
-| `build/data/forecast/`         | production, Forecast tab     | `pages.yml` unpacks the newest `whitexmas-forecast.tar.gz` (release `forecast-<year>`) there        |
+| Where                          | Used by                        | How                                                                                                 |
+| ------------------------------ | ------------------------------ | --------------------------------------------------------------------------------------------------- |
+| `fixtures/data/` (git-ignored) | `npm run dev`, tests           | `npm run fixtures`; the dev server serves it at `<base>/__fixtures/data/`                           |
+| `static/data/` (git-ignored)   | a local build with real data   | `whitexmas export --web-out web/static/data` (pipeline); adapter-static copies it into `build/data` |
+| `build/data/` on GitHub Pages  | production                     | `pages.yml` unpacks the release bundle `whitexmas-web-data-<version>.tar.gz` there                  |
+| `build/data/forecast/`         | production, This Christmas tab | `pages.yml` unpacks the newest `whitexmas-forecast.tar.gz` (release `forecast-<year>`) there        |
 
 The app fetches data from `PUBLIC_DATA_BASE`. It defaults to `<base>/data` in a build and to the
 fixtures in `vite dev`. To develop against real pipeline output, fill `static/data/` (from
@@ -65,7 +65,7 @@ newest one into `build/data/forecast/` on every deploy. The manifest is unchange
   land; it is not a layer, and the panel shows a glacier note there instead of the count.
 
 The site loads it next to the manifest; when the file is missing or unreadable there is no
-Forecast tab and nothing else changes.
+This Christmas tab and nothing else changes.
 
 ### "Snow falling" normal (contract v1.8, additive, optional)
 
@@ -74,7 +74,7 @@ When ERA5-Land snowfall has been downloaded, `whitexmas export` adds
 - a layer `probability__snowfall__<window>` (`kind: "probability"`, `definition: "snowfall"`,
   `window` = the forecast's normal window, the default `threshold`): the share of years with at
   least `amount_mm_we` of snowfall on one of Dec 24–26 (UTC days). `snowfall` is not one of the
-  manifest's `definitions`, so the Historical tab never offers it; the Forecast tab uses it as the
+  manifest's `definitions`, so the Historical tab never offers it; the This Christmas tab uses it as the
   normal of "Snow falling";
 - a manifest block `snowfall`: `{rule, amount_mm_we, window, layer, grid}`, where `grid` is
   `snowfall/normal_<window>.bin.gz` (format `wx-sfgrid-v1`): gzipped `uint8[ny][nx]` percent on the
